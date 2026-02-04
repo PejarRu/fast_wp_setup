@@ -1,0 +1,2 @@
+- US-01 · Generación rápida de metas (modo base)
+- US-02 · Preview universal (con o sin Yoast)
