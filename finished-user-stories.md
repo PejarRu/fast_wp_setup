@@ -2,3 +2,4 @@
 - US-02 · Preview universal (con o sin Yoast)
 - US-03 · Activar modo avanzado
 - US-04 · Autorrellenado asistido por IA
+- US-05 · Generación de metas basada en competencia

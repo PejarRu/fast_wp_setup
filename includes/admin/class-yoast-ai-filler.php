@@ -311,6 +311,18 @@ class WP_Fast_Setup_Yoast_AI
         return $block;
     }
 
+    private function build_competition_prompt_block($advanced)
+    {
+        if (empty($advanced['enabled']) || empty($advanced['competitors'])) {
+            return '';
+        }
+
+        return "COMPETENCIA:\n"
+            . "- Hay URLs de competidores como referencia. Detecta patrones comunes (beneficios, formatos, tono) pero NO copies literal.\n"
+            . "- Diferencia el enfoque y el tono de nuestra marca para mejorar CTR.\n"
+            . "- Evita títulos genéricos y promesas no verificables.\n\n";
+    }
+
     private function build_autofill_prompt($post_id, $keyword, $extra_context, $global_context)
     {
         $site_name = wp_strip_all_tags(get_bloginfo('name'));
@@ -380,6 +392,7 @@ DATOS DE LA PÁGINA (si aplica):
         $extra_line = !empty($extra_context) ? "Contexto adicional del editor (USAR TAL CUAL si hay nombre/ciudad):\n{$extra_context}\n\n" : '';
 
         $advanced_block = $this->build_advanced_prompt_block($advanced);
+        $competition_block = $this->build_competition_prompt_block($advanced);
 
         $user =
 "Idioma del sitio: {$lang}
@@ -402,7 +415,7 @@ PROCESO (interno):
 - Elige la mejor por: relevancia + CTR + longitudes + coherencia con el contenido.
 - Devuelve solo la elegida.
 
-    {$extra_line}{$advanced_block}DATOS:
+    {$extra_line}{$advanced_block}{$competition_block}DATOS:
 - Título: {$title}
 - Extracto: {$excerpt}
 - Contenido: {$content}
@@ -524,6 +537,7 @@ PROCESO (interno):
             $kw = !empty($bulk_keyword) ? "Frase clave base (USAR como base y adaptar por página): {$bulk_keyword}\n\n" : "Frase clave base: (no proporcionada)\n\n";
 
             $advanced_block = $this->build_advanced_prompt_block($advanced);
+            $competition_block = $this->build_competition_prompt_block($advanced);
 
             $user = "Idioma del sitio: {$lang}\nMarca/website: {$site_name}\n\n"
                 . $kw
@@ -543,6 +557,7 @@ PROCESO (interno):
                 . "- Si el contexto trae nombre y ciudad, menciona al menos UNO en páginas clave (home/services/contact) sin spamear.\n"
                 . "- Evita repetir títulos/descripciones entre páginas.\n\n"
                 . $advanced_block
+                . $competition_block
                 . "PÁGINAS (JSON):\n" . wp_json_encode($batch);
 
             $schema = array(
