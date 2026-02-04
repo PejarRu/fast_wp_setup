@@ -1,2 +1,4 @@
 - US-01 · Generación rápida de metas (modo base)
 - US-02 · Preview universal (con o sin Yoast)
+- US-03 · Activar modo avanzado
+- US-04 · Autorrellenado asistido por IA

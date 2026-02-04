@@ -1535,6 +1535,12 @@
                     <textarea id="yoast-ai-page-intent" rows="2" style="max-width: 600px;"></textarea>
                 </div>
 
+                <div class="wpf-form-group">
+                    <button type="button" class="wpf-btn wpf-btn-secondary" id="yoast-ai-advanced-autofill">✨ Autorrellenar con IA</button>
+                    <span id="yoast-ai-advanced-autofill-status" class="wpf-footer-status"></span>
+                    <div id="yoast-ai-advanced-autofill-explain" style="margin-top:8px;color:var(--wpfs-text-light);font-size:13px;white-space:pre-wrap;"></div>
+                </div>
+
             </div>
 
             <div class="wpf-form-group">

@@ -6,6 +6,7 @@
   const endpointSave = window.WPFastSetupYoastAi.endpoint_save || window.WPFastSetupYoastAi.endpointSave;
   const endpointBulkPreview = window.WPFastSetupYoastAi.endpoint_bulk_preview || window.WPFastSetupYoastAi.endpointBulkPreview;
   const endpointBulkSave = window.WPFastSetupYoastAi.endpoint_bulk_save || window.WPFastSetupYoastAi.endpointBulkSave;
+  const endpointAutofill = window.WPFastSetupYoastAi.endpoint_autofill || window.WPFastSetupYoastAi.endpointAutofill;
 
   if (!endpointPreview) {
     console.error('[WP Fast Setup Yoast AI] endpoint_preview no definido');
@@ -43,6 +44,8 @@
 
     const [previewData, setPreviewData] = useState(null);
     const [bulkPreviewData, setBulkPreviewData] = useState(null);
+    const [autofillNote, setAutofillNote] = useState('');
+    const [autofillBusy, setAutofillBusy] = useState(false);
 
     const runSinglePreview = async () => {
       setIsBusy(true);
@@ -208,6 +211,88 @@
       }
     };
 
+    const buildAutofillNote = (suggestions) => {
+      const lines = [];
+      const competitorsList = Array.isArray(suggestions?.competitors) ? suggestions.competitors : [];
+      const slugsList = Array.isArray(suggestions?.site_slugs) ? suggestions.site_slugs : [];
+      const intent = suggestions?.page_intent || {};
+
+      if (competitorsList.length) {
+        lines.push('Competidores sugeridos:');
+        competitorsList.forEach(item => {
+          if (item?.url) {
+            lines.push(`- ${item.url}${item.reason ? ' — ' + item.reason : ''}`);
+          }
+        });
+      }
+
+      if (intent?.value) {
+        lines.push(`Intención: ${intent.value}${intent.reason ? ' — ' + intent.reason : ''}`);
+      }
+
+      if (slugsList.length) {
+        lines.push('Slugs sugeridos:');
+        slugsList.forEach(item => {
+          if (item?.slug) {
+            lines.push(`- ${item.slug}${item.reason ? ' — ' + item.reason : ''}`);
+          }
+        });
+      }
+
+      if (suggestions?.note) {
+        lines.push(`Nota: ${suggestions.note}`);
+      }
+
+      return lines.join('\n');
+    };
+
+    const runAutofill = async () => {
+      if (!endpointAutofill) {
+        setMsg('No se encontró endpoint de autorrellenado.');
+        setMsgType('error');
+        return;
+      }
+
+      const hasExisting = [competitors, siteSlugs, pageIntent].some(value => (value || '').trim() !== '');
+      if (hasExisting) {
+        const ok = window.confirm('Esto reemplazará los valores actuales de los campos avanzados. ¿Continuar?');
+        if (!ok) return;
+      }
+
+      setAutofillBusy(true);
+      setAutofillNote('Autorrellenando con IA…');
+
+      try {
+        const res = await fetch(endpointAutofill, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': nonce },
+          body: JSON.stringify({
+            post_id: postId,
+            keyword: keyword || '',
+            extra_context: extra || ''
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error || 'Error desconocido');
+
+        const suggestions = data?.suggestions || {};
+        const competitorsList = Array.isArray(suggestions.competitors) ? suggestions.competitors : [];
+        const slugsList = Array.isArray(suggestions.site_slugs) ? suggestions.site_slugs : [];
+        const intent = suggestions.page_intent || {};
+
+        setCompetitors(competitorsList.map(item => item.url).filter(Boolean).join('\n'));
+        setSiteSlugs(slugsList.map(item => item.slug).filter(Boolean).join('\n'));
+        setPageIntent(intent.value || '');
+
+        setAutofillNote(buildAutofillNote(suggestions) || 'Sugerencias listas. Revisa y edita.');
+      } catch (e) {
+        setAutofillNote('Error: ' + (e.message || e));
+      } finally {
+        setAutofillBusy(false);
+      }
+    };
+
     return wp.element.createElement(
       PluginDocumentSettingPanel,
       { name: 'wp-fast-setup-yoast-ai', title: 'Yoast AI (WP Fast Setup)' },
@@ -259,6 +344,12 @@
         value: pageIntent,
         onChange: setPageIntent,
       }) : null,
+      advancedEnabled ? wp.element.createElement(
+        Button,
+        { isSecondary: true, isBusy: autofillBusy, disabled: isBusy || autofillBusy || !postId, onClick: runAutofill },
+        'Autorrellenar con IA'
+      ) : null,
+      advancedEnabled && autofillNote ? wp.element.createElement('div', { style: { marginTop: '8px', whiteSpace: 'pre-wrap', fontSize: '12px', color: '#646970' } }, autofillNote) : null,
       wp.element.createElement(
         Button,
         { isPrimary: true, isBusy, disabled: !postId || isBusy, onClick: runSinglePreview },

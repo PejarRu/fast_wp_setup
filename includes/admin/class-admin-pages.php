@@ -351,6 +351,7 @@ class Admin_Pages
                 'endpointBulk' => rest_url('wp-fast-setup/v1/yoast-ai/bulk-generate'),
                 'endpointBulkPreview' => rest_url('wp-fast-setup/v1/yoast-ai/bulk-preview'),
                 'endpointBulkSave' => rest_url('wp-fast-setup/v1/yoast-ai/bulk-save'),
+                'endpointAutofill' => rest_url('wp-fast-setup/v1/yoast-ai/advanced-autofill'),
             ),
             'strings' => array(
                 'confirm_delete' => __('¿Estás seguro de que quieres eliminar todas las páginas existentes?', 'wp-fast-setup'),

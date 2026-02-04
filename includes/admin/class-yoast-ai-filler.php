@@ -31,6 +31,7 @@ class WP_Fast_Setup_Yoast_AI
             'endpoint_bulk' => rest_url('wp-fast-setup/v1/yoast-ai/bulk-generate'),
             'endpoint_bulk_preview' => rest_url('wp-fast-setup/v1/yoast-ai/bulk-preview'),
             'endpoint_bulk_save' => rest_url('wp-fast-setup/v1/yoast-ai/bulk-save'),
+            'endpoint_autofill' => rest_url('wp-fast-setup/v1/yoast-ai/advanced-autofill'),
         );
     }
 
@@ -213,6 +214,25 @@ class WP_Fast_Setup_Yoast_AI
                 'pages' => array('required' => true),
             )
         ));
+
+        register_rest_route('wp-fast-setup/v1', '/yoast-ai/advanced-autofill', array(
+            'methods' => 'POST',
+            'permission_callback' => function ($request) {
+                $post_id = (int) $request->get_param('post_id');
+                if ($post_id > 0) {
+                    return current_user_can('edit_post', $post_id);
+                }
+                return current_user_can('manage_options');
+            },
+            'callback' => array($this, 'rest_advanced_autofill'),
+            'args' => array(
+                'post_id' => array('required' => false),
+                'keyword' => array('required' => false),
+                'bulk_keyword' => array('required' => false),
+                'extra_context' => array('required' => false),
+                'global_context' => array('required' => false),
+            )
+        ));
     }
 
     private function apply_yoast_variables($text, $post_id, $site_name)
@@ -289,6 +309,54 @@ class WP_Fast_Setup_Yoast_AI
         $block = "MODO AVANZADO (opcional):\n" . implode("\n\n", $parts) . "\n\n";
 
         return $block;
+    }
+
+    private function build_autofill_prompt($post_id, $keyword, $extra_context, $global_context)
+    {
+        $site_name = wp_strip_all_tags(get_bloginfo('name'));
+        $site_url = home_url();
+        $lang = get_bloginfo('language');
+
+        $title = '';
+        $excerpt = '';
+        $content = '';
+
+        if ($post_id > 0) {
+            $post = get_post($post_id);
+            if ($post) {
+                $title = wp_strip_all_tags(get_the_title($post_id));
+                $excerpt = wp_strip_all_tags(get_the_excerpt($post_id));
+                $content = $this->clip(wp_strip_all_tags($post->post_content), 6000);
+            }
+        }
+
+        $kw_line = !empty($keyword) ? "Palabra clave objetivo: {$keyword}\n" : "Palabra clave objetivo: (no proporcionada)\n";
+        $extra_line = !empty($extra_context) ? "Contexto extra del editor:\n{$extra_context}\n\n" : '';
+        $global_line = !empty($global_context) ? "Contexto global del sitio:\n{$global_context}\n\n" : '';
+
+        $user =
+"Idioma del sitio: {$lang}
+Marca/website: {$site_name}
+URL del sitio: {$site_url}
+
+{$kw_line}
+OBJETIVO: proponer sugerencias rápidas para campos avanzados. NO inventes datos factuales.
+
+REGLAS:
+- Competidores: si hay contexto suficiente, sugiere 2–5 URLs plausibles. Si no, devuelve array vacío.
+- Intención de la página: una frase corta y directa.
+- Slugs: 3–8 slugs plausibles en kebab-case, sin barras.
+- Explica brevemente cada sugerencia (1 frase, máximo 140 caracteres).
+- Si faltan datos, haz sugerencias genéricas y marca que son hipótesis.
+
+{$extra_line}{$global_line}
+DATOS DE LA PÁGINA (si aplica):
+- Título: {$title}
+- Extracto: {$excerpt}
+- Contenido: {$content}
+";
+
+        return $user;
     }
 
     private function generate_single_meta($post_id, $keyword, $extra_context, $advanced = array())
@@ -721,6 +789,128 @@ PROCESO (interno):
         return new WP_REST_Response(array(
             'ok' => true,
             'preview' => $preview,
+        ), 200);
+    }
+
+    public function rest_advanced_autofill(WP_REST_Request $request)
+    {
+        $post_id = (int) $request->get_param('post_id');
+        $keyword = sanitize_text_field((string) ($request->get_param('keyword') ?: $request->get_param('bulk_keyword')));
+        $extra_context = sanitize_textarea_field((string) $request->get_param('extra_context'));
+        $global_context = sanitize_textarea_field((string) $request->get_param('global_context'));
+
+        $model = get_option(self::OPT_MODEL, 'gpt-4o-mini') ?: 'gpt-4o-mini';
+        $api_key = get_option(self::OPT_API_KEY, '');
+        if (empty($api_key)) {
+            return new WP_REST_Response(array('error' => 'Falta OpenAI API Key en WP Fast Setup.'), 400);
+        }
+
+        $system = 'Eres un estratega SEO senior. Devuelve SOLO JSON válido del esquema. No inventes datos factuales.';
+        $user = $this->build_autofill_prompt($post_id, $keyword, $extra_context, $global_context);
+
+        $schema = array(
+            'type' => 'object',
+            'properties' => array(
+                'competitors' => array(
+                    'type' => 'array',
+                    'items' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'url' => array('type' => 'string'),
+                            'reason' => array('type' => 'string'),
+                        ),
+                        'required' => array('url', 'reason'),
+                        'additionalProperties' => false,
+                    ),
+                ),
+                'page_intent' => array(
+                    'type' => 'object',
+                    'properties' => array(
+                        'value' => array('type' => 'string'),
+                        'reason' => array('type' => 'string'),
+                    ),
+                    'required' => array('value', 'reason'),
+                    'additionalProperties' => false,
+                ),
+                'site_slugs' => array(
+                    'type' => 'array',
+                    'items' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'slug' => array('type' => 'string'),
+                            'reason' => array('type' => 'string'),
+                        ),
+                        'required' => array('slug', 'reason'),
+                        'additionalProperties' => false,
+                    ),
+                ),
+                'note' => array('type' => 'string'),
+            ),
+            'required' => array('competitors', 'page_intent', 'site_slugs', 'note'),
+            'additionalProperties' => false,
+        );
+
+        $payload = array(
+            'model' => $model,
+            'input' => array(
+                array('role' => 'system', 'content' => $system),
+                array('role' => 'user', 'content' => $user),
+            ),
+            'text' => array(
+                'format' => array(
+                    'type' => 'json_schema',
+                    'name' => 'yoast_advanced_autofill',
+                    'schema' => $schema,
+                    'strict' => true,
+                ),
+            ),
+        );
+
+        $result = $this->openai_call($api_key, $payload);
+        if (!empty($result['error'])) {
+            return new WP_REST_Response(array('error' => $result['message'] ?? 'Error desconocido', 'detail' => $result), 500);
+        }
+
+        $json = $result['json'] ?? array();
+
+        $competitors = array();
+        if (!empty($json['competitors']) && is_array($json['competitors'])) {
+            foreach ($json['competitors'] as $row) {
+                $url = sanitize_text_field((string) ($row['url'] ?? ''));
+                $reason = sanitize_text_field((string) ($row['reason'] ?? ''));
+                if ($url !== '') {
+                    $competitors[] = array('url' => $url, 'reason' => $reason);
+                }
+            }
+        }
+
+        $site_slugs = array();
+        if (!empty($json['site_slugs']) && is_array($json['site_slugs'])) {
+            foreach ($json['site_slugs'] as $row) {
+                $slug_raw = sanitize_text_field((string) ($row['slug'] ?? ''));
+                $slug = $slug_raw !== '' ? sanitize_title($slug_raw) : '';
+                $reason = sanitize_text_field((string) ($row['reason'] ?? ''));
+                if ($slug !== '') {
+                    $site_slugs[] = array('slug' => $slug, 'reason' => $reason);
+                }
+            }
+        }
+
+        $page_intent = array(
+            'value' => sanitize_text_field((string) ($json['page_intent']['value'] ?? '')),
+            'reason' => sanitize_text_field((string) ($json['page_intent']['reason'] ?? '')),
+        );
+
+        $note = sanitize_text_field((string) ($json['note'] ?? ''));
+
+        return new WP_REST_Response(array(
+            'ok' => true,
+            'suggestions' => array(
+                'competitors' => $competitors,
+                'site_slugs' => $site_slugs,
+                'page_intent' => $page_intent,
+                'note' => $note,
+            ),
         ), 200);
     }
 

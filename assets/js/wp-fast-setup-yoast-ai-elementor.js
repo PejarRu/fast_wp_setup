@@ -6,6 +6,7 @@
   const endpointSave = window.WPFastSetupYoastAi.endpoint_save || window.WPFastSetupYoastAi.endpointSave;
   const endpointBulkPreview = window.WPFastSetupYoastAi.endpoint_bulk_preview || window.WPFastSetupYoastAi.endpointBulkPreview;
   const endpointBulkSave = window.WPFastSetupYoastAi.endpoint_bulk_save || window.WPFastSetupYoastAi.endpointBulkSave;
+  const endpointAutofill = window.WPFastSetupYoastAi.endpoint_autofill || window.WPFastSetupYoastAi.endpointAutofill;
 
   if (!endpointPreview) {
     console.error('[WP Fast Setup Yoast AI] endpoint_preview no definido');
@@ -85,6 +86,14 @@
     pageIntent.rows = 2;
     pageIntent.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:8px;';
 
+    const autofillBtn = document.createElement('button');
+    autofillBtn.type = 'button';
+    autofillBtn.textContent = 'Autorrellenar con IA';
+    autofillBtn.style.cssText = 'width:100%;background:#f6f7f7;color:#1d2327;border:1px solid rgba(0,0,0,.2);border-radius:10px;padding:8px 12px;cursor:pointer;font-weight:700;margin-bottom:8px;';
+
+    const autofillNote = document.createElement('div');
+    autofillNote.style.cssText = 'margin-bottom:8px;font-size:12px;color:#646970;white-space:pre-wrap;';
+
 
     advancedFields.appendChild(competitors);
     advancedFields.appendChild(referenceTitle);
@@ -92,6 +101,8 @@
     advancedFields.appendChild(siteSlugs);
     advancedFields.appendChild(valueProp);
     advancedFields.appendChild(pageIntent);
+    advancedFields.appendChild(autofillBtn);
+    advancedFields.appendChild(autofillNote);
 
     const btnSingle = document.createElement('button');
     btnSingle.type = 'button';
@@ -177,8 +188,82 @@
       };
     }
 
+    function buildAutofillNote(suggestions) {
+      const lines = [];
+      const competitorsList = Array.isArray(suggestions?.competitors) ? suggestions.competitors : [];
+      const slugsList = Array.isArray(suggestions?.site_slugs) ? suggestions.site_slugs : [];
+      const intent = suggestions?.page_intent || {};
+
+      if (competitorsList.length) {
+        lines.push('Competidores sugeridos:');
+        competitorsList.forEach(item => {
+          if (item?.url) {
+            lines.push(`- ${item.url}${item.reason ? ' — ' + item.reason : ''}`);
+          }
+        });
+      }
+
+      if (intent?.value) {
+        lines.push(`Intención: ${intent.value}${intent.reason ? ' — ' + intent.reason : ''}`);
+      }
+
+      if (slugsList.length) {
+        lines.push('Slugs sugeridos:');
+        slugsList.forEach(item => {
+          if (item?.slug) {
+            lines.push(`- ${item.slug}${item.reason ? ' — ' + item.reason : ''}`);
+          }
+        });
+      }
+
+      if (suggestions?.note) {
+        lines.push(`Nota: ${suggestions.note}`);
+      }
+
+      return lines.join('\n');
+    }
+
     advancedToggle.addEventListener('change', () => {
       advancedFields.style.display = advancedToggle.checked ? 'block' : 'none';
+    });
+
+    autofillBtn.addEventListener('click', async () => {
+      if (!endpointAutofill) return show('No se encontró endpoint de autorrellenado.', 'err');
+
+      const hasExisting = [competitors, siteSlugs, pageIntent].some(field => field && field.value && field.value.trim() !== '');
+      if (hasExisting) {
+        const ok = window.confirm('Esto reemplazará los valores actuales de los campos avanzados. ¿Continuar?');
+        if (!ok) return;
+      }
+
+      autofillBtn.disabled = true;
+      autofillBtn.style.opacity = '0.7';
+      autofillNote.textContent = 'Autorrellenando con IA…';
+
+      try {
+        const postId = getPostId();
+        const data = await postJson(endpointAutofill, {
+          post_id: postId,
+          keyword: kw.value || '',
+          extra_context: extra.value || ''
+        });
+
+        const suggestions = data?.suggestions || {};
+        const competitorsList = Array.isArray(suggestions.competitors) ? suggestions.competitors : [];
+        const slugsList = Array.isArray(suggestions.site_slugs) ? suggestions.site_slugs : [];
+        const intent = suggestions.page_intent || {};
+
+        competitors.value = competitorsList.map(item => item.url).filter(Boolean).join('\n');
+        siteSlugs.value = slugsList.map(item => item.slug).filter(Boolean).join('\n');
+        pageIntent.value = intent.value || '';
+
+        autofillNote.textContent = buildAutofillNote(suggestions) || 'Sugerencias listas. Revisa y edita.';
+      } catch (e) {
+        autofillNote.textContent = 'Error: ' + (e.message || e);
+      } finally {
+        autofillBtn.disabled = false;
+        autofillBtn.style.opacity = '1';
+      }
     });
 
     btnSingle.addEventListener('click', async () => {

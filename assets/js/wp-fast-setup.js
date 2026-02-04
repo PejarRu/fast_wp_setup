@@ -1539,11 +1539,15 @@ const initWPFastSetup = () => {
     const yoastSiteSlugs = document.getElementById('yoast-ai-site-slugs');
     const yoastValueProp = document.getElementById('yoast-ai-value-prop');
     const yoastPageIntent = document.getElementById('yoast-ai-page-intent');
+    const yoastAutofillBtn = document.getElementById('yoast-ai-advanced-autofill');
+    const yoastAutofillStatus = document.getElementById('yoast-ai-advanced-autofill-status');
+    const yoastAutofillExplain = document.getElementById('yoast-ai-advanced-autofill-explain');
 
     const yoastAiConfig = (window.wpFastSetupAjax && window.wpFastSetupAjax.yoastAi) ? window.wpFastSetupAjax.yoastAi : {};
     const yoastRestNonce = yoastAiConfig.restNonce || '';
     const yoastBulkPreviewEndpoint = yoastAiConfig.endpointBulkPreview || '';
     const yoastBulkSaveEndpoint = yoastAiConfig.endpointBulkSave || '';
+    const yoastAutofillEndpoint = yoastAiConfig.endpointAutofill || '';
     let yoastBulkPreviewData = [];
 
     function toggleYoastAdvancedFields() {
@@ -1565,9 +1569,128 @@ const initWPFastSetup = () => {
         };
     }
 
+    function renderYoastAutofillExplain(suggestions) {
+        if (!yoastAutofillExplain) return;
+        const lines = [];
+
+        const competitors = Array.isArray(suggestions?.competitors) ? suggestions.competitors : [];
+        const slugs = Array.isArray(suggestions?.site_slugs) ? suggestions.site_slugs : [];
+        const intent = suggestions?.page_intent || {};
+
+        if (competitors.length) {
+            lines.push('Competidores sugeridos:');
+            competitors.forEach(item => {
+                const url = item.url || '';
+                const reason = item.reason || '';
+                if (url) {
+                    lines.push(`- ${url}${reason ? ' — ' + reason : ''}`);
+                }
+            });
+        }
+
+        if (intent.value) {
+            lines.push(`Intención: ${intent.value}${intent.reason ? ' — ' + intent.reason : ''}`);
+        }
+
+        if (slugs.length) {
+            lines.push('Slugs sugeridos:');
+            slugs.forEach(item => {
+                const slug = item.slug || '';
+                const reason = item.reason || '';
+                if (slug) {
+                    lines.push(`- ${slug}${reason ? ' — ' + reason : ''}`);
+                }
+            });
+        }
+
+        if (suggestions?.note) {
+            lines.push(`Nota: ${suggestions.note}`);
+        }
+
+        yoastAutofillExplain.textContent = lines.join('\n');
+    }
+
     if (yoastAdvancedToggle) {
         yoastAdvancedToggle.addEventListener('change', toggleYoastAdvancedFields);
         toggleYoastAdvancedFields();
+    }
+
+    if (yoastAutofillBtn) {
+        yoastAutofillBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+
+            if (!yoastAutofillEndpoint || !yoastRestNonce) {
+                alert('No se encontró el endpoint de autorrellenado.');
+                return;
+            }
+
+            const hasExisting = [yoastCompetitors, yoastSiteSlugs, yoastPageIntent].some(field => field && field.value && field.value.trim() !== '');
+            if (hasExisting) {
+                const ok = window.confirm('Esto reemplazará los valores actuales de los campos avanzados. ¿Continuar?');
+                if (!ok) return;
+            }
+
+            yoastAutofillBtn.disabled = true;
+            if (yoastAutofillStatus) {
+                yoastAutofillStatus.textContent = 'Autorrellenando con IA...';
+                yoastAutofillStatus.style.color = '#646970';
+            }
+            if (yoastAutofillExplain) {
+                yoastAutofillExplain.textContent = '';
+            }
+
+            fetch(yoastAutofillEndpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-WP-Nonce': yoastRestNonce
+                },
+                body: JSON.stringify({
+                    bulk_keyword: yoastBulkKeyword && yoastBulkKeyword.value ? yoastBulkKeyword.value : '',
+                    global_context: yoastBulkContext && yoastBulkContext.value ? yoastBulkContext.value : ''
+                })
+            })
+            .then(response => response.json().then(data => ({ ok: response.ok, data })))
+            .then(({ ok, data }) => {
+                if (!ok) {
+                    throw new Error((data && data.error) || 'Error desconocido');
+                }
+
+                const suggestions = data && data.suggestions ? data.suggestions : {};
+                const competitors = Array.isArray(suggestions.competitors) ? suggestions.competitors : [];
+                const slugs = Array.isArray(suggestions.site_slugs) ? suggestions.site_slugs : [];
+                const intent = suggestions.page_intent || {};
+
+                if (yoastCompetitors) {
+                    yoastCompetitors.value = competitors.map(item => item.url).filter(Boolean).join('\n');
+                }
+                if (yoastSiteSlugs) {
+                    yoastSiteSlugs.value = slugs.map(item => item.slug).filter(Boolean).join('\n');
+                }
+                if (yoastPageIntent) {
+                    yoastPageIntent.value = intent.value || '';
+                }
+
+                renderYoastAutofillExplain(suggestions);
+
+                if (yoastAutofillStatus) {
+                    yoastAutofillStatus.textContent = '✅ Sugerencias listas. Revisa y edita.';
+                    yoastAutofillStatus.style.color = '#00a32a';
+                }
+            })
+            .catch(error => {
+                if (yoastAutofillStatus) {
+                    yoastAutofillStatus.textContent = '❌ ' + (error.message || error);
+                    yoastAutofillStatus.style.color = '#d63638';
+                }
+                if (yoastAutofillExplain) {
+                    yoastAutofillExplain.textContent = error.message || 'Error desconocido';
+                }
+            })
+            .finally(() => {
+                yoastAutofillBtn.disabled = false;
+            });
+        });
     }
 
     if (yoastSettingsForm && yoastSettingsForm.dataset.wpfsYoastBound !== '1') {
