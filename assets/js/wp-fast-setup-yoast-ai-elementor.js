@@ -44,6 +44,55 @@
     extra.rows = 3;
     extra.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:10px;';
 
+    const advancedToggleWrap = document.createElement('label');
+    advancedToggleWrap.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:10px;font-size:13px;';
+    const advancedToggle = document.createElement('input');
+    advancedToggle.type = 'checkbox';
+    const advancedToggleTxt = document.createElement('span');
+    advancedToggleTxt.textContent = 'Modo avanzado (opcional)';
+    advancedToggleWrap.appendChild(advancedToggle);
+    advancedToggleWrap.appendChild(advancedToggleTxt);
+
+    const advancedFields = document.createElement('div');
+    advancedFields.style.cssText = 'display:none;';
+
+    const competitors = document.createElement('textarea');
+    competitors.placeholder = 'URLs de competidores (1 por línea)';
+    competitors.rows = 3;
+    competitors.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:8px;';
+
+    const referenceTitle = document.createElement('input');
+    referenceTitle.placeholder = 'Meta title de referencia';
+    referenceTitle.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;margin-bottom:8px;';
+
+    const referenceDescription = document.createElement('textarea');
+    referenceDescription.placeholder = 'Meta description de referencia';
+    referenceDescription.rows = 2;
+    referenceDescription.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:8px;';
+
+    const siteSlugs = document.createElement('textarea');
+    siteSlugs.placeholder = 'Estructura del sitio (slugs)';
+    siteSlugs.rows = 2;
+    siteSlugs.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:8px;';
+
+    const valueProp = document.createElement('textarea');
+    valueProp.placeholder = 'Propuesta de valor diferencial';
+    valueProp.rows = 2;
+    valueProp.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:8px;';
+
+    const pageIntent = document.createElement('textarea');
+    pageIntent.placeholder = 'Objetivo / intención de la página';
+    pageIntent.rows = 2;
+    pageIntent.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:8px;';
+
+
+    advancedFields.appendChild(competitors);
+    advancedFields.appendChild(referenceTitle);
+    advancedFields.appendChild(referenceDescription);
+    advancedFields.appendChild(siteSlugs);
+    advancedFields.appendChild(valueProp);
+    advancedFields.appendChild(pageIntent);
+
     const btnSingle = document.createElement('button');
     btnSingle.type = 'button';
     btnSingle.textContent = 'Previsualizar (esta página)';
@@ -116,6 +165,22 @@
     let lastSinglePreview = null;
     let lastBulkPreview = null;
 
+    function getAdvancedPayload() {
+      return {
+        advanced_mode: !!advancedToggle.checked,
+        competitors: competitors.value || '',
+        reference_title: referenceTitle.value || '',
+        reference_description: referenceDescription.value || '',
+        site_slugs: siteSlugs.value || '',
+        value_prop: valueProp.value || '',
+        page_intent: pageIntent.value || ''
+      };
+    }
+
+    advancedToggle.addEventListener('change', () => {
+      advancedFields.style.display = advancedToggle.checked ? 'block' : 'none';
+    });
+
     btnSingle.addEventListener('click', async () => {
       const postId = getPostId();
       if (!postId) return show('No pude detectar el ID del documento.', 'err');
@@ -125,7 +190,12 @@
       show('Generando SEO para esta página…', 'warn');
 
       try {
-        const data = await postJson(endpointPreview, { post_id: postId, keyword: kw.value || '', extra_context: extra.value || '' });
+        const data = await postJson(endpointPreview, {
+          post_id: postId,
+          keyword: kw.value || '',
+          extra_context: extra.value || '',
+          ...getAdvancedPayload()
+        });
         lastSinglePreview = data?.preview || null;
         if (lastSinglePreview) {
           btnSaveSingle.disabled = false;
@@ -180,6 +250,7 @@
           bulk_keyword: bulkKeyword.value || '',
           global_context: bulkCtx.value || '',
           overwrite: !!overwrite.checked,
+          ...getAdvancedPayload()
         });
         lastBulkPreview = data?.preview || [];
         btnSaveBulk.disabled = !lastBulkPreview.length;
@@ -221,6 +292,8 @@
     card.appendChild(title);
     card.appendChild(kw);
     card.appendChild(extra);
+    card.appendChild(advancedToggleWrap);
+    card.appendChild(advancedFields);
     card.appendChild(btnSingle);
     card.appendChild(btnSaveSingle);
     card.appendChild(sep);

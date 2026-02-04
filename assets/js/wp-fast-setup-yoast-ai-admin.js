@@ -31,6 +31,13 @@
     const [bulkKeyword, setBulkKeyword] = useState('');
     const [bulkContext, setBulkContext] = useState('');
     const [overwrite, setOverwrite] = useState(true);
+    const [advancedEnabled, setAdvancedEnabled] = useState(false);
+    const [competitors, setCompetitors] = useState('');
+    const [referenceTitle, setReferenceTitle] = useState('');
+    const [referenceDescription, setReferenceDescription] = useState('');
+    const [siteSlugs, setSiteSlugs] = useState('');
+    const [valueProp, setValueProp] = useState('');
+    const [pageIntent, setPageIntent] = useState('');
 
     const postId = select('core/editor')?.getCurrentPostId?.();
 
@@ -46,7 +53,18 @@
         const res = await fetch(endpointPreview, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': nonce },
-          body: JSON.stringify({ post_id: postId, keyword: keyword || '', extra_context: extra || '' }),
+          body: JSON.stringify({
+            post_id: postId,
+            keyword: keyword || '',
+            extra_context: extra || '',
+            advanced_mode: !!advancedEnabled,
+            competitors: competitors || '',
+            reference_title: referenceTitle || '',
+            reference_description: referenceDescription || '',
+            site_slugs: siteSlugs || '',
+            value_prop: valueProp || '',
+            page_intent: pageIntent || ''
+          }),
         });
 
         const data = await res.json();
@@ -119,7 +137,18 @@
         const res = await fetch(endpointBulkPreview, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': nonce },
-          body: JSON.stringify({ bulk_keyword: bulkKeyword || '', global_context: bulkContext || '', overwrite: !!overwrite }),
+          body: JSON.stringify({
+            bulk_keyword: bulkKeyword || '',
+            global_context: bulkContext || '',
+            overwrite: !!overwrite,
+            advanced_mode: !!advancedEnabled,
+            competitors: competitors || '',
+            reference_title: referenceTitle || '',
+            reference_description: referenceDescription || '',
+            site_slugs: siteSlugs || '',
+            value_prop: valueProp || '',
+            page_intent: pageIntent || ''
+          }),
         });
 
         const data = await res.json();
@@ -194,6 +223,42 @@
         value: extra,
         onChange: setExtra,
       }),
+      wp.element.createElement(CheckboxControl, {
+        label: 'Modo avanzado (opcional)',
+        checked: advancedEnabled,
+        onChange: setAdvancedEnabled,
+      }),
+      advancedEnabled ? wp.element.createElement(TextareaControl, {
+        label: 'URLs de competidores',
+        value: competitors,
+        onChange: setCompetitors,
+        help: 'Una URL por línea.'
+      }) : null,
+      advancedEnabled ? wp.element.createElement(TextControl, {
+        label: 'Meta title de referencia',
+        value: referenceTitle,
+        onChange: setReferenceTitle,
+      }) : null,
+      advancedEnabled ? wp.element.createElement(TextareaControl, {
+        label: 'Meta description de referencia',
+        value: referenceDescription,
+        onChange: setReferenceDescription,
+      }) : null,
+      advancedEnabled ? wp.element.createElement(TextareaControl, {
+        label: 'Estructura del sitio (slugs)',
+        value: siteSlugs,
+        onChange: setSiteSlugs,
+      }) : null,
+      advancedEnabled ? wp.element.createElement(TextareaControl, {
+        label: 'Propuesta de valor diferencial',
+        value: valueProp,
+        onChange: setValueProp,
+      }) : null,
+      advancedEnabled ? wp.element.createElement(TextareaControl, {
+        label: 'Objetivo / intención de la página',
+        value: pageIntent,
+        onChange: setPageIntent,
+      }) : null,
       wp.element.createElement(
         Button,
         { isPrimary: true, isBusy, disabled: !postId || isBusy, onClick: runSinglePreview },

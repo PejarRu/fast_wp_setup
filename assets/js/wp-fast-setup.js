@@ -1531,12 +1531,44 @@ const initWPFastSetup = () => {
     const yoastBulkOverwrite = document.getElementById('yoast-ai-bulk-overwrite');
     const yoastBulkPreviewWrapper = document.getElementById('yoast-ai-bulk-preview-wrapper');
     const yoastBulkPreviewBody = document.getElementById('yoast-ai-bulk-preview-body');
+    const yoastAdvancedToggle = document.getElementById('yoast-ai-advanced-toggle');
+    const yoastAdvancedFields = document.getElementById('yoast-ai-advanced-fields');
+    const yoastCompetitors = document.getElementById('yoast-ai-competitors');
+    const yoastReferenceTitle = document.getElementById('yoast-ai-reference-title');
+    const yoastReferenceDescription = document.getElementById('yoast-ai-reference-description');
+    const yoastSiteSlugs = document.getElementById('yoast-ai-site-slugs');
+    const yoastValueProp = document.getElementById('yoast-ai-value-prop');
+    const yoastPageIntent = document.getElementById('yoast-ai-page-intent');
 
     const yoastAiConfig = (window.wpFastSetupAjax && window.wpFastSetupAjax.yoastAi) ? window.wpFastSetupAjax.yoastAi : {};
     const yoastRestNonce = yoastAiConfig.restNonce || '';
     const yoastBulkPreviewEndpoint = yoastAiConfig.endpointBulkPreview || '';
     const yoastBulkSaveEndpoint = yoastAiConfig.endpointBulkSave || '';
     let yoastBulkPreviewData = [];
+
+    function toggleYoastAdvancedFields() {
+        if (!yoastAdvancedFields) return;
+        const enabled = !!(yoastAdvancedToggle && yoastAdvancedToggle.checked);
+        yoastAdvancedFields.style.display = enabled ? 'block' : 'none';
+    }
+
+    function getYoastAdvancedPayload() {
+        const enabled = !!(yoastAdvancedToggle && yoastAdvancedToggle.checked);
+        return {
+            advanced_mode: enabled,
+            competitors: yoastCompetitors && yoastCompetitors.value ? yoastCompetitors.value : '',
+            reference_title: yoastReferenceTitle && yoastReferenceTitle.value ? yoastReferenceTitle.value : '',
+            reference_description: yoastReferenceDescription && yoastReferenceDescription.value ? yoastReferenceDescription.value : '',
+            site_slugs: yoastSiteSlugs && yoastSiteSlugs.value ? yoastSiteSlugs.value : '',
+            value_prop: yoastValueProp && yoastValueProp.value ? yoastValueProp.value : '',
+            page_intent: yoastPageIntent && yoastPageIntent.value ? yoastPageIntent.value : ''
+        };
+    }
+
+    if (yoastAdvancedToggle) {
+        yoastAdvancedToggle.addEventListener('change', toggleYoastAdvancedFields);
+        toggleYoastAdvancedFields();
+    }
 
     if (yoastSettingsForm && yoastSettingsForm.dataset.wpfsYoastBound !== '1') {
         yoastSettingsForm.dataset.wpfsYoastBound = '1';
@@ -1666,7 +1698,8 @@ const initWPFastSetup = () => {
                 body: JSON.stringify({
                     bulk_keyword: yoastBulkKeyword && yoastBulkKeyword.value ? yoastBulkKeyword.value : '',
                     global_context: yoastBulkContext && yoastBulkContext.value ? yoastBulkContext.value : '',
-                    overwrite: !!(yoastBulkOverwrite && yoastBulkOverwrite.checked)
+                    overwrite: !!(yoastBulkOverwrite && yoastBulkOverwrite.checked),
+                    ...getYoastAdvancedPayload()
                 })
             })
             .then(response => response.json().then(data => ({ ok: response.ok, data })))

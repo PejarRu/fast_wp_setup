@@ -117,6 +117,13 @@ class WP_Fast_Setup_Yoast_AI
                 'post_id' => array('required' => true),
                 'keyword' => array('required' => false),
                 'extra_context' => array('required' => false),
+                'advanced_mode' => array('required' => false),
+                'competitors' => array('required' => false),
+                'reference_title' => array('required' => false),
+                'reference_description' => array('required' => false),
+                'site_slugs' => array('required' => false),
+                'value_prop' => array('required' => false),
+                'page_intent' => array('required' => false),
             )
         ));
 
@@ -131,6 +138,13 @@ class WP_Fast_Setup_Yoast_AI
                 'post_id' => array('required' => true),
                 'keyword' => array('required' => false),
                 'extra_context' => array('required' => false),
+                'advanced_mode' => array('required' => false),
+                'competitors' => array('required' => false),
+                'reference_title' => array('required' => false),
+                'reference_description' => array('required' => false),
+                'site_slugs' => array('required' => false),
+                'value_prop' => array('required' => false),
+                'page_intent' => array('required' => false),
             )
         ));
 
@@ -159,6 +173,13 @@ class WP_Fast_Setup_Yoast_AI
                 'bulk_keyword' => array('required' => false),
                 'global_context' => array('required' => false),
                 'overwrite' => array('required' => false),
+                'advanced_mode' => array('required' => false),
+                'competitors' => array('required' => false),
+                'reference_title' => array('required' => false),
+                'reference_description' => array('required' => false),
+                'site_slugs' => array('required' => false),
+                'value_prop' => array('required' => false),
+                'page_intent' => array('required' => false),
             )
         ));
 
@@ -172,6 +193,13 @@ class WP_Fast_Setup_Yoast_AI
                 'bulk_keyword' => array('required' => false),
                 'global_context' => array('required' => false),
                 'overwrite' => array('required' => false),
+                'advanced_mode' => array('required' => false),
+                'competitors' => array('required' => false),
+                'reference_title' => array('required' => false),
+                'reference_description' => array('required' => false),
+                'site_slugs' => array('required' => false),
+                'value_prop' => array('required' => false),
+                'page_intent' => array('required' => false),
             )
         ));
 
@@ -222,7 +250,48 @@ class WP_Fast_Setup_Yoast_AI
         );
     }
 
-    private function generate_single_meta($post_id, $keyword, $extra_context)
+    private function get_advanced_from_request(WP_REST_Request $request)
+    {
+        return array(
+            'enabled' => (bool) $request->get_param('advanced_mode'),
+            'competitors' => sanitize_textarea_field((string) $request->get_param('competitors')),
+            'reference_title' => sanitize_text_field((string) $request->get_param('reference_title')),
+            'reference_description' => sanitize_textarea_field((string) $request->get_param('reference_description')),
+            'site_slugs' => sanitize_textarea_field((string) $request->get_param('site_slugs')),
+            'value_prop' => sanitize_textarea_field((string) $request->get_param('value_prop')),
+            'page_intent' => sanitize_textarea_field((string) $request->get_param('page_intent')),
+        );
+    }
+
+    private function build_advanced_prompt_block($advanced)
+    {
+        if (empty($advanced['enabled'])) {
+            return '';
+        }
+
+        $parts = array();
+        if (!empty($advanced['competitors'])) {
+            $parts[] = "Competidores (URLs):\n" . $advanced['competitors'];
+        }
+        if (!empty($advanced['reference_title']) || !empty($advanced['reference_description'])) {
+            $parts[] = "Metas de referencia:\nTitle: " . ($advanced['reference_title'] ?: '-') . "\nDescription: " . ($advanced['reference_description'] ?: '-');
+        }
+        if (!empty($advanced['site_slugs'])) {
+            $parts[] = "Estructura del sitio (slugs):\n" . $advanced['site_slugs'];
+        }
+        if (!empty($advanced['value_prop'])) {
+            $parts[] = "Propuesta de valor diferencial:\n" . $advanced['value_prop'];
+        }
+        if (!empty($advanced['page_intent'])) {
+            $parts[] = "Objetivo / intención de la página:\n" . $advanced['page_intent'];
+        }
+
+        $block = "MODO AVANZADO (opcional):\n" . implode("\n\n", $parts) . "\n\n";
+
+        return $block;
+    }
+
+    private function generate_single_meta($post_id, $keyword, $extra_context, $advanced = array())
     {
         $model = get_option(self::OPT_MODEL, 'gpt-4o-mini') ?: 'gpt-4o-mini';
         $post = get_post($post_id);
@@ -241,6 +310,8 @@ class WP_Fast_Setup_Yoast_AI
 
         $kw_line = !empty($keyword) ? "Palabra clave objetivo (úsala tal cual): {$keyword}\n" : "Palabra clave objetivo: (no proporcionada)\n";
         $extra_line = !empty($extra_context) ? "Contexto adicional del editor (USAR TAL CUAL si hay nombre/ciudad):\n{$extra_context}\n\n" : '';
+
+        $advanced_block = $this->build_advanced_prompt_block($advanced);
 
         $user =
 "Idioma del sitio: {$lang}
@@ -263,7 +334,7 @@ PROCESO (interno):
 - Elige la mejor por: relevancia + CTR + longitudes + coherencia con el contenido.
 - Devuelve solo la elegida.
 
-{$extra_line}DATOS:
+    {$extra_line}{$advanced_block}DATOS:
 - Título: {$title}
 - Extracto: {$excerpt}
 - Contenido: {$content}
@@ -327,7 +398,7 @@ PROCESO (interno):
         );
     }
 
-    private function generate_bulk_meta($bulk_keyword, $global_context, $overwrite)
+    private function generate_bulk_meta($bulk_keyword, $global_context, $overwrite, $advanced = array())
     {
         $model = get_option(self::OPT_MODEL, 'gpt-4o-mini') ?: 'gpt-4o-mini';
         $site_name = wp_strip_all_tags(get_bloginfo('name'));
@@ -384,6 +455,8 @@ PROCESO (interno):
             $ctx = !empty($global_context) ? "Contexto global (USAR TAL CUAL, especialmente nombre y ciudad si aparecen):\n{$global_context}\n\n" : '';
             $kw = !empty($bulk_keyword) ? "Frase clave base (USAR como base y adaptar por página): {$bulk_keyword}\n\n" : "Frase clave base: (no proporcionada)\n\n";
 
+            $advanced_block = $this->build_advanced_prompt_block($advanced);
+
             $user = "Idioma del sitio: {$lang}\nMarca/website: {$site_name}\n\n"
                 . $kw
                 . $ctx
@@ -401,6 +474,7 @@ PROCESO (interno):
                 . "- No uses textos genéricos: debe encajar con content_hint y con el title/slug.\n"
                 . "- Si el contexto trae nombre y ciudad, menciona al menos UNO en páginas clave (home/services/contact) sin spamear.\n"
                 . "- Evita repetir títulos/descripciones entre páginas.\n\n"
+                . $advanced_block
                 . "PÁGINAS (JSON):\n" . wp_json_encode($batch);
 
             $schema = array(
@@ -611,7 +685,8 @@ PROCESO (interno):
         $post_id = (int) $request->get_param('post_id');
         $keyword = sanitize_text_field((string) $request->get_param('keyword'));
         $extra_context = sanitize_textarea_field((string) $request->get_param('extra_context'));
-        $result = $this->generate_single_meta($post_id, $keyword, $extra_context);
+        $advanced = $this->get_advanced_from_request($request);
+        $result = $this->generate_single_meta($post_id, $keyword, $extra_context, $advanced);
         if (!empty($result['error'])) {
             return new WP_REST_Response(array('error' => $result['message'] ?? 'Error desconocido', 'detail' => $result), 500);
         }
@@ -634,8 +709,9 @@ PROCESO (interno):
         $post_id = (int) $request->get_param('post_id');
         $keyword = sanitize_text_field((string) $request->get_param('keyword'));
         $extra_context = sanitize_textarea_field((string) $request->get_param('extra_context'));
+        $advanced = $this->get_advanced_from_request($request);
 
-        $result = $this->generate_single_meta($post_id, $keyword, $extra_context);
+        $result = $this->generate_single_meta($post_id, $keyword, $extra_context, $advanced);
         if (!empty($result['error'])) {
             return new WP_REST_Response(array('error' => $result['message'] ?? 'Error desconocido', 'detail' => $result), 500);
         }
@@ -663,6 +739,7 @@ PROCESO (interno):
             'saved' => $saved,
         ), 200);
     }
+
 
     private function save_single_meta($post_id, $seo_title, $metadesc, $focuskw)
     {
@@ -708,7 +785,9 @@ PROCESO (interno):
         $bulk_keyword = sanitize_text_field((string) $request->get_param('bulk_keyword'));
         $global_context = sanitize_textarea_field((string) $request->get_param('global_context'));
         $overwrite = (bool) $request->get_param('overwrite');
-        $generated = $this->generate_bulk_meta($bulk_keyword, $global_context, $overwrite);
+        $advanced = $this->get_advanced_from_request($request);
+
+        $generated = $this->generate_bulk_meta($bulk_keyword, $global_context, $overwrite, $advanced);
         if (!empty($generated['error'])) {
             return new WP_REST_Response(array('error' => $generated['message'] ?? 'Error desconocido', 'detail' => $generated), 500);
         }
@@ -741,8 +820,9 @@ PROCESO (interno):
         $bulk_keyword = sanitize_text_field((string) $request->get_param('bulk_keyword'));
         $global_context = sanitize_textarea_field((string) $request->get_param('global_context'));
         $overwrite = (bool) $request->get_param('overwrite');
+        $advanced = $this->get_advanced_from_request($request);
 
-        $generated = $this->generate_bulk_meta($bulk_keyword, $global_context, $overwrite);
+        $generated = $this->generate_bulk_meta($bulk_keyword, $global_context, $overwrite, $advanced);
         if (!empty($generated['error'])) {
             return new WP_REST_Response(array('error' => $generated['message'] ?? 'Error desconocido', 'detail' => $generated), 500);
         }

@@ -1502,6 +1502,42 @@
             <hr style="margin: 20px 0;">
 
             <div class="wpf-form-group">
+                <label>
+                    <input type="checkbox" id="yoast-ai-advanced-toggle">
+                    Activar modo avanzado (opcional)
+                </label>
+                <small style="color: var(--wpfs-text-light);">Aporta contexto estratégico para mejorar CTR. No rompe el modo base.</small>
+            </div>
+
+            <div id="yoast-ai-advanced-fields" style="display:none;">
+                <div class="wpf-form-group">
+                    <label for="yoast-ai-competitors">URLs de competidores</label>
+                    <textarea id="yoast-ai-competitors" rows="3" placeholder="https://competidor1.com\nhttps://competidor2.com" style="max-width: 600px;"></textarea>
+                </div>
+                <div class="wpf-form-group">
+                    <label for="yoast-ai-reference-title">Meta title de referencia</label>
+                    <input id="yoast-ai-reference-title" type="text" style="max-width: 600px;" placeholder="Título de referencia" />
+                </div>
+                <div class="wpf-form-group">
+                    <label for="yoast-ai-reference-description">Meta description de referencia</label>
+                    <textarea id="yoast-ai-reference-description" rows="2" style="max-width: 600px;"></textarea>
+                </div>
+                <div class="wpf-form-group">
+                    <label for="yoast-ai-site-slugs">Estructura del sitio (slugs)</label>
+                    <textarea id="yoast-ai-site-slugs" rows="2" placeholder="inicio\nservicios\ncontacto" style="max-width: 600px;"></textarea>
+                </div>
+                <div class="wpf-form-group">
+                    <label for="yoast-ai-value-prop">Propuesta de valor diferencial</label>
+                    <textarea id="yoast-ai-value-prop" rows="2" style="max-width: 600px;"></textarea>
+                </div>
+                <div class="wpf-form-group">
+                    <label for="yoast-ai-page-intent">Objetivo / intención de la página</label>
+                    <textarea id="yoast-ai-page-intent" rows="2" style="max-width: 600px;"></textarea>
+                </div>
+
+            </div>
+
+            <div class="wpf-form-group">
                 <label for="yoast-ai-bulk-keyword">Frase clave objetivo (base)</label>
                 <input id="yoast-ai-bulk-keyword" class="regular-text" type="text" placeholder="Ej: jardinería Mallorca" style="max-width: 600px;">
                 <small style="color: var(--wpfs-text-light);">Se adapta por página (ej: contacto/servicios/...).</small>
