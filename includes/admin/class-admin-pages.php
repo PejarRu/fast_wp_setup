@@ -61,6 +61,42 @@ class Admin_Pages
             30
         );
 
+        add_submenu_page(
+            'wp-fast-setup',
+            'Configuración del Sitio',
+            'Configuración del Sitio',
+            'manage_options',
+            'wp-fast-setup&tab=site',
+            array($this, 'render_admin_page')
+        );
+
+        add_submenu_page(
+            'wp-fast-setup',
+            'Plugins',
+            'Plugins',
+            'manage_options',
+            'wp-fast-setup&tab=plugins',
+            array($this, 'render_admin_page')
+        );
+
+        add_submenu_page(
+            'wp-fast-setup',
+            'Contenido',
+            'Contenido',
+            'manage_options',
+            'wp-fast-setup&tab=content',
+            array($this, 'render_admin_page')
+        );
+
+        add_submenu_page(
+            'wp-fast-setup',
+            'Templates',
+            'Templates',
+            'manage_options',
+            'wp-fast-setup&tab=templates',
+            array($this, 'render_admin_page')
+        );
+
         error_log('WP Fast Setup: Admin menu registered successfully');
     }
 
@@ -71,6 +107,15 @@ class Admin_Pages
     {
         if (!current_user_can('manage_options')) {
             wp_die('No tienes permisos para acceder a esta página.');
+        }
+
+        $allowed_tabs = array('site', 'plugins', 'content', 'templates');
+        $active_tab = 'site';
+        if (isset($_GET['tab'])) {
+            $requested_tab = sanitize_key(wp_unslash($_GET['tab']));
+            if (in_array($requested_tab, $allowed_tabs, true)) {
+                $active_tab = $requested_tab;
+            }
         }
 
         // Get current values from site settings module
@@ -298,6 +343,15 @@ class Admin_Pages
         wp_localize_script('wp-fast-setup-admin', 'wpFastSetupAjax', array(
             'ajaxurl' => admin_url('admin-ajax.php'),
             'nonce' => wp_create_nonce('wp_fast_setup_action'),
+            'yoastAi' => array(
+                'restNonce' => wp_create_nonce('wp_rest'),
+                'endpointSingle' => rest_url('wp-fast-setup/v1/yoast-ai/generate'),
+                'endpointPreview' => rest_url('wp-fast-setup/v1/yoast-ai/preview'),
+                'endpointSave' => rest_url('wp-fast-setup/v1/yoast-ai/save'),
+                'endpointBulk' => rest_url('wp-fast-setup/v1/yoast-ai/bulk-generate'),
+                'endpointBulkPreview' => rest_url('wp-fast-setup/v1/yoast-ai/bulk-preview'),
+                'endpointBulkSave' => rest_url('wp-fast-setup/v1/yoast-ai/bulk-save'),
+            ),
             'strings' => array(
                 'confirm_delete' => __('¿Estás seguro de que quieres eliminar todas las páginas existentes?', 'wp-fast-setup'),
                 'saving' => __('Guardando...', 'wp-fast-setup'),

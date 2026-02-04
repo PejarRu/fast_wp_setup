@@ -827,26 +827,30 @@
 
     <!-- Navigation Tabs -->
     <div class="wpf-tabs">
-        <div class="wpf-tab active" data-tab="site">
+        <div class="wpf-tab <?php echo ($active_tab === 'site') ? 'active' : ''; ?>" data-tab="site">
             <span class="wpf-tab-icon">⚙️</span>
             <h3 class="wpf-tab-title">Configuración del Sitio</h3>
         </div>
-        <div class="wpf-tab" data-tab="plugins">
+        <div class="wpf-tab <?php echo ($active_tab === 'plugins') ? 'active' : ''; ?>" data-tab="plugins">
             <span class="wpf-tab-icon">📦</span>
             <h3 class="wpf-tab-title">Plugins</h3>
         </div>
-        <div class="wpf-tab" data-tab="content">
+        <div class="wpf-tab <?php echo ($active_tab === 'content') ? 'active' : ''; ?>" data-tab="content">
             <span class="wpf-tab-icon">📄</span>
             <h3 class="wpf-tab-title">Contenido</h3>
         </div>
-        <div class="wpf-tab" data-tab="templates">
+        <div class="wpf-tab <?php echo ($active_tab === 'seo') ? 'active' : ''; ?>" data-tab="seo">
+            <span class="wpf-tab-icon">🔍</span>
+            <h3 class="wpf-tab-title">SEO</h3>
+        </div>
+        <div class="wpf-tab <?php echo ($active_tab === 'templates') ? 'active' : ''; ?>" data-tab="templates">
             <span class="wpf-tab-icon">🎨</span>
             <h3 class="wpf-tab-title">Templates</h3>
         </div>
     </div>
 
     <!-- Tab Content: Site Configuration -->
-    <div id="site" class="wpf-tab-content active">
+    <div id="site" class="wpf-tab-content <?php echo ($active_tab === 'site') ? 'active' : ''; ?>">
         <div class="wpf-card">
             <div class="wpf-card-header">
                 <span class="wpf-card-icon">🌐</span>
@@ -970,7 +974,7 @@
     </div>
 
     <!-- Tab Content: Plugins -->
-    <div id="plugins" class="wpf-tab-content">
+    <div id="plugins" class="wpf-tab-content <?php echo ($active_tab === 'plugins') ? 'active' : ''; ?>">
         <div class="wpf-card">
             <div class="wpf-card-header">
                 <span class="wpf-card-icon">📦</span>
@@ -1256,7 +1260,7 @@
     </div>
 
     <!-- Tab Content: Content -->
-    <div id="content" class="wpf-tab-content">
+    <div id="content" class="wpf-tab-content <?php echo ($active_tab === 'content') ? 'active' : ''; ?>">
         <div class="wpf-card">
             <div class="wpf-card-header">
                 <span class="wpf-card-icon">�️</span>
@@ -1454,6 +1458,91 @@
                 </form>
             </div>
         </div>
+    </div>
+    <!-- Tab Content: SEO -->
+    <div id="seo" class="wpf-tab-content <?php echo ($active_tab === 'seo') ? 'active' : ''; ?>">
+        <?php
+        $yoast_ai_api_key = get_option('wp_fast_setup_yoast_ai_api_key', '');
+        $yoast_ai_model = get_option('wp_fast_setup_yoast_ai_model', 'gpt-4o-mini');
+        ?>
+        <div class="wpf-card">
+            <div class="wpf-card-header">
+                <span class="wpf-card-icon">🤖</span>
+                <h2 class="wpf-card-title">Yoast AI Filler</h2>
+            </div>
+            <p class="wpf-card-description">
+                Genera con IA el título SEO, meta description y focus keyphrase y los guarda en Yoast SEO. Incluye generación masiva para todas las páginas.
+                <?php if (!defined('WPSEO_VERSION')) : ?>
+                    <br><small style="color: var(--wpfs-warning);">Yoast SEO no está activo actualmente. Actívalo para poder guardar los datos.</small>
+                <?php endif; ?>
+            </p>
+
+            <form id="yoast-ai-settings-form" method="post" action="">
+                <?php wp_nonce_field('wp_fast_setup_action', 'wp_fast_setup_nonce_yoast_ai'); ?>
+
+                <div class="wpf-form-group">
+                    <label for="yoast_ai_api_key">OpenAI API Key</label>
+                    <input type="password" id="yoast_ai_api_key" name="yoast_ai_api_key" autocomplete="new-password"
+                        value="<?php echo esc_attr($yoast_ai_api_key); ?>" style="max-width: 600px;">
+                </div>
+
+                <div class="wpf-form-group">
+                    <label for="yoast_ai_model">Modelo</label>
+                    <input type="text" id="yoast_ai_model" name="yoast_ai_model"
+                        value="<?php echo esc_attr($yoast_ai_model ?: 'gpt-4o-mini'); ?>" style="max-width: 300px;">
+                    <small style="color: var(--wpfs-text-light);">Por defecto: gpt-4o-mini</small>
+                </div>
+
+                <div class="wpf-button-group">
+                    <button type="submit" class="wpf-btn wpf-btn-primary">💾 Guardar configuración</button>
+                    <span id="yoast-ai-settings-status" class="wpf-footer-status"></span>
+                </div>
+            </form>
+
+            <hr style="margin: 20px 0;">
+
+            <div class="wpf-form-group">
+                <label for="yoast-ai-bulk-keyword">Frase clave objetivo (base)</label>
+                <input id="yoast-ai-bulk-keyword" class="regular-text" type="text" placeholder="Ej: jardinería Mallorca" style="max-width: 600px;">
+                <small style="color: var(--wpfs-text-light);">Se adapta por página (ej: contacto/servicios/...).</small>
+            </div>
+            <div class="wpf-form-group">
+                <label for="yoast-ai-bulk-context">Contexto global (opcional)</label>
+                <textarea id="yoast-ai-bulk-context" rows="4" style="max-width: 600px;"></textarea>
+                <small style="color: var(--wpfs-text-light);">Tip: si pones nombre + ciudad, se intentará mencionarlo en páginas clave.</small>
+            </div>
+            <div class="wpf-form-group">
+                <label>
+                    <input type="checkbox" id="yoast-ai-bulk-overwrite" checked>
+                    Sobrescribir existentes
+                </label>
+            </div>
+
+            <div class="wpf-button-group">
+                <button type="button" class="wpf-btn wpf-btn-secondary" id="yoast-ai-bulk-preview">👀 Previsualizar metas</button>
+                <button type="button" class="wpf-btn wpf-btn-primary" id="yoast-ai-bulk-save" disabled>💾 Guardar metas</button>
+                <span id="yoast-ai-bulk-status" class="wpf-footer-status"></span>
+            </div>
+            <div id="yoast-ai-bulk-preview-wrapper" style="margin-top: 15px; display: none;">
+                <div style="overflow:auto; max-height: 360px; border:1px solid var(--wpfs-border); border-radius:8px;">
+                    <table class="widefat fixed striped" style="margin:0;">
+                        <thead>
+                            <tr>
+                                <th>Página</th>
+                                <th>Meta Title</th>
+                                <th>SEO con variables</th>
+                                <th>Meta Description</th>
+                                <th>Focus keyphrase</th>
+                                <th>Long.</th>
+                            </tr>
+                        </thead>
+                        <tbody id="yoast-ai-bulk-preview-body"></tbody>
+                    </table>
+                </div>
+            </div>
+            <pre id="yoast-ai-bulk-log" style="margin-top:10px;max-height:260px;overflow:auto;background:#111;color:#eee;padding:12px;border-radius:8px;display:none;"></pre>
+        </div>
+
         <div class="wpf-card">
             <div class="wpf-card-header">
                 <span class="wpf-card-icon">🛡️</span>
@@ -1520,7 +1609,7 @@
         </div>
     </div>
     <!-- Tab Content: Templates -->
-    <div id="templates" class="wpf-tab-content">
+    <div id="templates" class="wpf-tab-content <?php echo ($active_tab === 'templates') ? 'active' : ''; ?>">
         <div class="wpf-card">
             <div class="wpf-card-header">
                 <span class="wpf-card-icon">🎨</span>
