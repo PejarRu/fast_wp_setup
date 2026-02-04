@@ -1519,6 +1519,253 @@ const initWPFastSetup = () => {
         initializePluginControls();
     }
 
+    // Yoast AI Filler settings + bulk generation
+    const yoastSettingsForm = document.getElementById('yoast-ai-settings-form');
+    const yoastSettingsStatus = document.getElementById('yoast-ai-settings-status');
+    const yoastBulkPreviewBtn = document.getElementById('yoast-ai-bulk-preview');
+    const yoastBulkSaveBtn = document.getElementById('yoast-ai-bulk-save');
+    const yoastBulkStatus = document.getElementById('yoast-ai-bulk-status');
+    const yoastBulkLog = document.getElementById('yoast-ai-bulk-log');
+    const yoastBulkKeyword = document.getElementById('yoast-ai-bulk-keyword');
+    const yoastBulkContext = document.getElementById('yoast-ai-bulk-context');
+    const yoastBulkOverwrite = document.getElementById('yoast-ai-bulk-overwrite');
+    const yoastBulkPreviewWrapper = document.getElementById('yoast-ai-bulk-preview-wrapper');
+    const yoastBulkPreviewBody = document.getElementById('yoast-ai-bulk-preview-body');
+
+    const yoastAiConfig = (window.wpFastSetupAjax && window.wpFastSetupAjax.yoastAi) ? window.wpFastSetupAjax.yoastAi : {};
+    const yoastRestNonce = yoastAiConfig.restNonce || '';
+    const yoastBulkPreviewEndpoint = yoastAiConfig.endpointBulkPreview || '';
+    const yoastBulkSaveEndpoint = yoastAiConfig.endpointBulkSave || '';
+    let yoastBulkPreviewData = [];
+
+    if (yoastSettingsForm && yoastSettingsForm.dataset.wpfsYoastBound !== '1') {
+        yoastSettingsForm.dataset.wpfsYoastBound = '1';
+        yoastSettingsForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            if (!ajaxUrl) {
+                alert('No se pudo determinar la URL de AJAX.');
+                return;
+            }
+
+            const submitBtn = yoastSettingsForm.querySelector('button[type="submit"]');
+            const originalText = submitBtn ? submitBtn.textContent : '';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = '⏳ Guardando...';
+            }
+
+            if (yoastSettingsStatus) {
+                yoastSettingsStatus.textContent = 'Guardando configuración...';
+                yoastSettingsStatus.style.color = '#646970';
+            }
+
+            const formData = new FormData(yoastSettingsForm);
+            formData.append('action', 'wp_fast_setup_save_yoast_ai_settings');
+            if (defaultNonce) {
+                formData.append('nonce', defaultNonce);
+            }
+
+            fetch(ajaxUrl, {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data && data.success) {
+                    if (yoastSettingsStatus) {
+                        yoastSettingsStatus.textContent = '✅ Configuración guardada';
+                        yoastSettingsStatus.style.color = '#00a32a';
+                    }
+                } else {
+                    const message = (data && (data.data || data.message)) || 'No se pudo guardar.';
+                    if (yoastSettingsStatus) {
+                        yoastSettingsStatus.textContent = '❌ ' + message;
+                        yoastSettingsStatus.style.color = '#d63638';
+                    }
+                }
+            })
+            .catch(error => {
+                if (yoastSettingsStatus) {
+                    yoastSettingsStatus.textContent = '❌ Error: ' + error.message;
+                    yoastSettingsStatus.style.color = '#d63638';
+                }
+            })
+            .finally(() => {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = originalText || '💾 Guardar configuración';
+                }
+            });
+        });
+    }
+
+    function renderYoastBulkPreview(rows) {
+        if (!yoastBulkPreviewBody) return;
+        yoastBulkPreviewBody.innerHTML = '';
+
+        rows.forEach(row => {
+            const tr = document.createElement('tr');
+            const pageCell = document.createElement('td');
+            const titleCell = document.createElement('td');
+            const variablesCell = document.createElement('td');
+            const descCell = document.createElement('td');
+            const kwCell = document.createElement('td');
+            const lenCell = document.createElement('td');
+
+            pageCell.textContent = row.page_title || `#${row.post_id}`;
+            titleCell.textContent = row.preview_title || row.seo_title || '';
+            variablesCell.textContent = [row.seo_title || '', row.meta_description || ''].filter(Boolean).join(' — ');
+            descCell.textContent = row.preview_description || row.meta_description || '';
+            kwCell.textContent = row.focus_keyphrase || '';
+            lenCell.textContent = `${row.title_length || 0}/${row.description_length || 0}`;
+
+            tr.appendChild(pageCell);
+            tr.appendChild(titleCell);
+            tr.appendChild(variablesCell);
+            tr.appendChild(descCell);
+            tr.appendChild(kwCell);
+            tr.appendChild(lenCell);
+            yoastBulkPreviewBody.appendChild(tr);
+        });
+    }
+
+    if (yoastBulkPreviewBtn) {
+        yoastBulkPreviewBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+
+            if (!yoastBulkPreviewEndpoint || !yoastRestNonce) {
+                alert('No se encontró la configuración del endpoint de Yoast AI.');
+                return;
+            }
+
+            yoastBulkPreviewBtn.disabled = true;
+            if (yoastBulkSaveBtn) {
+                yoastBulkSaveBtn.disabled = true;
+            }
+            if (yoastBulkStatus) {
+                yoastBulkStatus.textContent = 'Generando previsualización...';
+                yoastBulkStatus.style.color = '#646970';
+            }
+            if (yoastBulkLog) {
+                yoastBulkLog.style.display = 'none';
+                yoastBulkLog.textContent = '';
+            }
+            if (yoastBulkPreviewWrapper) {
+                yoastBulkPreviewWrapper.style.display = 'none';
+            }
+            if (yoastBulkPreviewBody) {
+                yoastBulkPreviewBody.innerHTML = '';
+            }
+
+            fetch(yoastBulkPreviewEndpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-WP-Nonce': yoastRestNonce
+                },
+                body: JSON.stringify({
+                    bulk_keyword: yoastBulkKeyword && yoastBulkKeyword.value ? yoastBulkKeyword.value : '',
+                    global_context: yoastBulkContext && yoastBulkContext.value ? yoastBulkContext.value : '',
+                    overwrite: !!(yoastBulkOverwrite && yoastBulkOverwrite.checked)
+                })
+            })
+            .then(response => response.json().then(data => ({ ok: response.ok, data })))
+            .then(({ ok, data }) => {
+                if (!ok) {
+                    throw new Error((data && data.error) || 'Error desconocido');
+                }
+                yoastBulkPreviewData = Array.isArray(data.preview) ? data.preview : [];
+                renderYoastBulkPreview(yoastBulkPreviewData);
+
+                if (yoastBulkPreviewWrapper && yoastBulkPreviewData.length) {
+                    yoastBulkPreviewWrapper.style.display = 'block';
+                }
+
+                if (yoastBulkStatus) {
+                    yoastBulkStatus.textContent = `✅ Previsualización lista (${yoastBulkPreviewData.length} páginas)`;
+                    yoastBulkStatus.style.color = '#00a32a';
+                }
+                if (yoastBulkLog && data.log) {
+                    yoastBulkLog.style.display = 'block';
+                    yoastBulkLog.textContent = [...data.log, data.note || ''].filter(Boolean).join('\n');
+                }
+                if (yoastBulkSaveBtn) {
+                    yoastBulkSaveBtn.disabled = !yoastBulkPreviewData.length || !yoastBulkSaveEndpoint;
+                }
+            })
+            .catch(error => {
+                if (yoastBulkStatus) {
+                    yoastBulkStatus.textContent = '❌ ' + error.message;
+                    yoastBulkStatus.style.color = '#d63638';
+                }
+                if (yoastBulkLog) {
+                    yoastBulkLog.style.display = 'block';
+                    yoastBulkLog.textContent = error.message || 'Error desconocido';
+                }
+            })
+            .finally(() => {
+                yoastBulkPreviewBtn.disabled = false;
+            });
+        });
+    }
+
+    if (yoastBulkSaveBtn) {
+        yoastBulkSaveBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+
+            if (!yoastBulkSaveEndpoint || !yoastRestNonce) {
+                alert('No se encontró la configuración de guardado de Yoast AI.');
+                return;
+            }
+
+            if (!Array.isArray(yoastBulkPreviewData) || !yoastBulkPreviewData.length) {
+                alert('Primero genera una previsualización.');
+                return;
+            }
+
+            yoastBulkSaveBtn.disabled = true;
+            if (yoastBulkStatus) {
+                yoastBulkStatus.textContent = 'Guardando metas...';
+                yoastBulkStatus.style.color = '#646970';
+            }
+
+            const pagesPayload = yoastBulkPreviewData.map(row => ({
+                post_id: row.post_id,
+                seo_title: row.seo_title,
+                meta_description: row.meta_description,
+                focus_keyphrase: row.focus_keyphrase
+            }));
+
+            fetch(yoastBulkSaveEndpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-WP-Nonce': yoastRestNonce
+                },
+                body: JSON.stringify({ pages: pagesPayload })
+            })
+            .then(response => response.json().then(data => ({ ok: response.ok, data })))
+            .then(({ ok, data }) => {
+                if (!ok) {
+                    throw new Error((data && data.error) || 'Error desconocido');
+                }
+                if (yoastBulkStatus) {
+                    yoastBulkStatus.textContent = `✅ Guardado completado (${data.saved_count} páginas)`;
+                    yoastBulkStatus.style.color = '#00a32a';
+                }
+            })
+            .catch(error => {
+                if (yoastBulkStatus) {
+                    yoastBulkStatus.textContent = '❌ ' + error.message;
+                    yoastBulkStatus.style.color = '#d63638';
+                }
+            })
+            .finally(() => {
+                yoastBulkSaveBtn.disabled = false;
+            });
+        });
+    }
+
     console.log('WP Fast Setup: Initialization complete');
 };
 
