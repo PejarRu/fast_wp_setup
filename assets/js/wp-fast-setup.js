@@ -15,32 +15,45 @@ const initWPFastSetup = () => {
     // Tab switching
     const tabs = document.querySelectorAll('.wpf-tab');
     const tabContents = document.querySelectorAll('.wpf-tab-content');
+    const tabsWrapper = document.querySelector('.wpf-tabs');
 
     console.log('WP Fast Setup: Found', tabs.length, 'tabs and', tabContents.length, 'tab contents');
+
+    function activateTab(tabElement) {
+        if (!tabElement) return;
+        const targetTab = tabElement.getAttribute('data-tab');
+        if (!targetTab) return;
+
+        tabs.forEach(t => t.classList.remove('active'));
+        tabContents.forEach(tc => tc.classList.remove('active'));
+
+        tabElement.classList.add('active');
+        const targetContent = document.getElementById(targetTab);
+        if (targetContent) {
+            targetContent.classList.add('active');
+            if (targetTab === 'plugins') {
+                initializePluginControls();
+            }
+        }
+    }
 
     tabs.forEach(tab => {
         tab.addEventListener('click', function(e) {
             e.preventDefault();
             console.log('WP Fast Setup: Tab clicked:', this.getAttribute('data-tab'));
-
-            // Remove active class from all tabs
-            tabs.forEach(t => t.classList.remove('active'));
-            tabContents.forEach(tc => tc.classList.remove('active'));
-
-            // Add active class to clicked tab and corresponding content
-            this.classList.add('active');
-            const targetTab = this.getAttribute('data-tab');
-            const targetContent = document.getElementById(targetTab);
-            if (targetContent) {
-                targetContent.classList.add('active');
-
-                // Initialize plugin controls when plugins tab is activated
-                if (targetTab === 'plugins') {
-                    initializePluginControls();
-                }
-            }
+            activateTab(this);
         });
     });
+
+    if (tabsWrapper && !tabsWrapper.dataset.wpfsTabsBound) {
+        tabsWrapper.dataset.wpfsTabsBound = '1';
+        tabsWrapper.addEventListener('click', function(e) {
+            const tabElement = e.target.closest('.wpf-tab');
+            if (!tabElement) return;
+            e.preventDefault();
+            activateTab(tabElement);
+        });
+    }
 
     // Preset pages selector
     const presetSelect = document.getElementById('preset_pages_select');
