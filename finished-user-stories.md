@@ -3,3 +3,4 @@
 - US-03 · Activar modo avanzado
 - US-04 · Autorrellenado asistido por IA
 - US-05 · Generación de metas basada en competencia
+- US-06 · Uso de variables Yoast en los resultados

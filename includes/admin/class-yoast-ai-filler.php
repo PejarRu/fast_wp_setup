@@ -235,14 +235,40 @@ class WP_Fast_Setup_Yoast_AI
         ));
     }
 
+    private function get_primary_category_name($post_id)
+    {
+        $primary = '';
+        if (class_exists('WPSEO_Primary_Term')) {
+            $primary_term = new WPSEO_Primary_Term('category', $post_id);
+            $primary_id = $primary_term->get_primary_term();
+            if ($primary_id && !is_wp_error($primary_id)) {
+                $term = get_term((int) $primary_id, 'category');
+                if ($term && !is_wp_error($term)) {
+                    $primary = $term->name;
+                }
+            }
+        }
+
+        if (!$primary) {
+            $terms = get_the_terms($post_id, 'category');
+            if (!empty($terms) && !is_wp_error($terms)) {
+                $primary = $terms[0]->name ?? '';
+            }
+        }
+
+        return wp_strip_all_tags($primary);
+    }
+
     private function apply_yoast_variables($text, $post_id, $site_name)
     {
         $title = wp_strip_all_tags(get_the_title($post_id));
+        $primary_category = $this->get_primary_category_name($post_id);
         $replacements = array(
             '%%sitename%%' => $site_name,
             '%%sep%%' => ' - ',
             '%%title%%' => $title,
             '%%page%%' => '',
+            '%%primary_category%%' => $primary_category,
         );
 
         return str_replace(array_keys($replacements), array_values($replacements), $text);
@@ -404,7 +430,7 @@ OBJETIVO: maximizar relevancia y CTR, y ayudar a conseguir 'caritas verdes' en Y
 REGLAS (muy importantes):
 - focus_keyphrase: si el editor dio keyword, DEVUELVE EXACTAMENTE ESA keyword.
 - Incluye la focus_keyphrase en el seo_title y en la meta_description de forma natural.
-- Usa variables Yoast cuando sea posible: %%sitename%%, %%sep%%, %%title%%, %%page%%.
+- Usa variables Yoast cuando sea posible: %%sitename%%, %%sep%%, %%title%%, %%page%%, %%primary_category%% (si aplica).
 - seo_title: 50–60 caracteres, con intención clara.
 - meta_description: 145–155 caracteres (evita que quede corta). Incluye beneficio + CTA suave.
 - Si el contexto incluye un nombre (persona/negocio) o ciudad, intenta incluir uno de ellos en título o descripción sin spamear.
@@ -550,7 +576,7 @@ PROCESO (interno):
                 . "  * services: 'servicios {base}' o '{base} servicios'\n"
                 . "  * about/team/legal/blog: variante coherente (ej: 'equipo {base}', 'aviso legal {base}').\n"
                 . "- Incluye la focus_keyphrase en el seo_title y en la meta_description de forma natural.\n"
-                . "- Usa variables Yoast cuando sea posible: %%sitename%%, %%sep%%, %%title%%, %%page%%.\n"
+                . "- Usa variables Yoast cuando sea posible: %%sitename%%, %%sep%%, %%title%%, %%page%%, %%primary_category%% (si aplica).\n"
                 . "- seo_title: 50–60 caracteres.\n"
                 . "- meta_description: 145–155 caracteres (NO corta). Beneficio + CTA suave.\n"
                 . "- No uses textos genéricos: debe encajar con content_hint y con el title/slug.\n"
