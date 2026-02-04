@@ -110,6 +110,7 @@ class WP_Fast_Setup
         require_once WP_FAST_SETUP_PLUGIN_DIR . 'includes/admin/class-template-manager.php';
         require_once WP_FAST_SETUP_PLUGIN_DIR . 'includes/admin/class-users.php';
         require_once WP_FAST_SETUP_PLUGIN_DIR . 'includes/admin/class-media-importer.php';
+        require_once WP_FAST_SETUP_PLUGIN_DIR . 'includes/admin/class-yoast-ai-filler.php';
 
         // Load development tools if in debug mode
         if (defined('WP_DEBUG') && WP_DEBUG) {
@@ -149,6 +150,7 @@ class WP_Fast_Setup
         require_once WP_FAST_SETUP_PLUGIN_DIR . 'includes/admin/class-page-creator.php';
         require_once WP_FAST_SETUP_PLUGIN_DIR . 'includes/admin/class-feature-manager.php';
         require_once WP_FAST_SETUP_PLUGIN_DIR . 'includes/admin/class-media-importer.php';
+        require_once WP_FAST_SETUP_PLUGIN_DIR . 'includes/admin/class-yoast-ai-filler.php';
 
         // Initialize AJAX handlers
         new SiteSettingsHandler();
@@ -156,6 +158,7 @@ class WP_Fast_Setup
         new PageCreator();
         new FeatureManager();
         WP_Fast_Setup_Media_Importer::get_instance();
+        new WP_Fast_Setup_Yoast_AI();
 
         // Initialize admin interface only in admin context
         if (is_admin()) {

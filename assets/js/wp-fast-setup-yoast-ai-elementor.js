@@ -1,0 +1,239 @@
+(function () {
+  if (!window.WPFastSetupYoastAi) return;
+
+  const nonce = window.WPFastSetupYoastAi.nonce;
+  const endpointPreview = window.WPFastSetupYoastAi.endpoint_preview || window.WPFastSetupYoastAi.endpointPreview;
+  const endpointSave = window.WPFastSetupYoastAi.endpoint_save || window.WPFastSetupYoastAi.endpointSave;
+  const endpointBulkPreview = window.WPFastSetupYoastAi.endpoint_bulk_preview || window.WPFastSetupYoastAi.endpointBulkPreview;
+  const endpointBulkSave = window.WPFastSetupYoastAi.endpoint_bulk_save || window.WPFastSetupYoastAi.endpointBulkSave;
+
+  if (!endpointPreview) {
+    console.error('[WP Fast Setup Yoast AI] endpoint_preview no definido');
+    return;
+  }
+
+  function getPostId() {
+    try {
+      if (window.elementor && elementor.config?.document?.id) return parseInt(elementor.config.document.id, 10);
+    } catch (e) {}
+    try {
+      const url = new URL(window.location.href);
+      const p = url.searchParams.get('post') || url.searchParams.get('post_id') || url.searchParams.get('id');
+      return p ? parseInt(p, 10) : null;
+    } catch (e) {}
+    return null;
+  }
+
+  function createUI() {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:999999;max-width:390px;font-family:inherit;';
+
+    const card = document.createElement('div');
+    card.style.cssText = 'background:#fff;border:1px solid rgba(0,0,0,.12);border-radius:12px;padding:12px;box-shadow:0 6px 18px rgba(0,0,0,.14);';
+
+    const title = document.createElement('div');
+    title.textContent = 'Yoast AI (WP Fast Setup)';
+    title.style.cssText = 'font-weight:800;margin-bottom:8px;';
+
+    const kw = document.createElement('input');
+    kw.placeholder = 'Keyword objetivo (esta página)';
+    kw.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;margin-bottom:8px;';
+
+    const extra = document.createElement('textarea');
+    extra.placeholder = 'Contexto extra (esta página)';
+    extra.rows = 3;
+    extra.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:10px;';
+
+    const btnSingle = document.createElement('button');
+    btnSingle.type = 'button';
+    btnSingle.textContent = 'Previsualizar (esta página)';
+    btnSingle.style.cssText = 'width:100%;background:#2271b1;color:#fff;border:none;border-radius:10px;padding:10px 12px;cursor:pointer;font-weight:800;margin-bottom:8px;';
+
+    const btnSaveSingle = document.createElement('button');
+    btnSaveSingle.type = 'button';
+    btnSaveSingle.textContent = 'Guardar en Yoast';
+    btnSaveSingle.disabled = true;
+    btnSaveSingle.style.cssText = 'width:100%;background:#1d2327;color:#fff;border:none;border-radius:10px;padding:10px 12px;cursor:pointer;font-weight:800;margin-bottom:8px;';
+
+    const sep = document.createElement('div');
+    sep.style.cssText = 'height:1px;background:rgba(0,0,0,.1);margin:10px 0;';
+
+    const bulkKeyword = document.createElement('input');
+    bulkKeyword.placeholder = 'Frase clave objetivo (base) - todas';
+    bulkKeyword.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;margin-bottom:8px;';
+
+    const bulkCtx = document.createElement('textarea');
+    bulkCtx.placeholder = 'Contexto global (todas las páginas). Ej: Bernadi Cabanellas (Mallorca), jardinero…';
+    bulkCtx.rows = 3;
+    bulkCtx.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:8px;';
+
+    const overwriteWrap = document.createElement('label');
+    overwriteWrap.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:10px;font-size:13px;';
+    const overwrite = document.createElement('input');
+    overwrite.type = 'checkbox';
+    overwrite.checked = true;
+    const overwriteTxt = document.createElement('span');
+    overwriteTxt.textContent = 'Sobrescribir existentes';
+    overwriteWrap.appendChild(overwrite);
+    overwriteWrap.appendChild(overwriteTxt);
+
+    const btnBulk = document.createElement('button');
+    btnBulk.type = 'button';
+    btnBulk.textContent = 'Previsualizar (TODAS las páginas)';
+    btnBulk.style.cssText = 'width:100%;background:#1d2327;color:#fff;border:none;border-radius:10px;padding:10px 12px;cursor:pointer;font-weight:800;';
+
+    const btnSaveBulk = document.createElement('button');
+    btnSaveBulk.type = 'button';
+    btnSaveBulk.textContent = 'Guardar en Yoast';
+    btnSaveBulk.disabled = true;
+    btnSaveBulk.style.cssText = 'width:100%;background:#2271b1;color:#fff;border:none;border-radius:10px;padding:10px 12px;cursor:pointer;font-weight:800;margin-top:8px;';
+
+    const msg = document.createElement('div');
+    msg.style.cssText = 'margin-top:10px;padding:10px 12px;border-radius:10px;display:none;border:1px solid rgba(0,0,0,.1);line-height:1.35;';
+
+    function show(text, kind) {
+      msg.style.display = 'block';
+      msg.textContent = text;
+      msg.style.borderLeft = '5px solid ' + (kind === 'ok' ? '#00a32a' : kind === 'warn' ? '#dba617' : '#d63638');
+    }
+
+    async function postJson(url, payload) {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': nonce },
+        body: JSON.stringify(payload),
+      });
+      let data = null;
+      try {
+        data = await res.json();
+      } catch (e) {
+        throw new Error('Respuesta no JSON (¿caché/403?).');
+      }
+      if (!res.ok) throw new Error(data?.error || 'Error desconocido');
+      return data;
+    }
+
+    let lastSinglePreview = null;
+    let lastBulkPreview = null;
+
+    btnSingle.addEventListener('click', async () => {
+      const postId = getPostId();
+      if (!postId) return show('No pude detectar el ID del documento.', 'err');
+
+      btnSingle.disabled = true;
+      btnSingle.style.opacity = '0.7';
+      show('Generando SEO para esta página…', 'warn');
+
+      try {
+        const data = await postJson(endpointPreview, { post_id: postId, keyword: kw.value || '', extra_context: extra.value || '' });
+        lastSinglePreview = data?.preview || null;
+        if (lastSinglePreview) {
+          btnSaveSingle.disabled = false;
+          show('Previsualización lista. Revisa y guarda si estás conforme.', 'ok');
+        } else {
+          show('No se pudo generar previsualización.', 'err');
+        }
+      } catch (e) {
+        show('Error: ' + (e.message || e), 'err');
+      } finally {
+        btnSingle.disabled = false;
+        btnSingle.style.opacity = '1';
+      }
+    });
+
+    btnSaveSingle.addEventListener('click', async () => {
+      if (!endpointSave) return show('No se encontró endpoint de guardado.', 'err');
+      if (!lastSinglePreview) return show('Primero genera la previsualización.', 'err');
+
+      btnSaveSingle.disabled = true;
+      btnSaveSingle.style.opacity = '0.7';
+      show('Guardando en Yoast…', 'warn');
+
+      try {
+        await postJson(endpointSave, {
+          post_id: lastSinglePreview.post_id,
+          seo_title: lastSinglePreview.seo_title,
+          meta_description: lastSinglePreview.meta_description,
+          focus_keyphrase: lastSinglePreview.focus_keyphrase
+        });
+        show('Guardado en Yoast. Si no lo ves, recarga.', 'ok');
+      } catch (e) {
+        show('Error: ' + (e.message || e), 'err');
+      } finally {
+        btnSaveSingle.disabled = false;
+        btnSaveSingle.style.opacity = '1';
+      }
+    });
+
+    btnBulk.addEventListener('click', async () => {
+      if (!endpointBulkPreview) return show('No se encontró endpoint de previsualización masiva.', 'err');
+
+      const ok = window.confirm('¿Generar SEO para TODAS las páginas? Puede tardar un poco si hay muchas.');
+      if (!ok) return;
+
+      btnBulk.disabled = true;
+      btnBulk.style.opacity = '0.7';
+      show('Generando SEO para todas las páginas… (se hace en lotes)', 'warn');
+
+      try {
+        const data = await postJson(endpointBulkPreview, {
+          bulk_keyword: bulkKeyword.value || '',
+          global_context: bulkCtx.value || '',
+          overwrite: !!overwrite.checked,
+        });
+        lastBulkPreview = data?.preview || [];
+        btnSaveBulk.disabled = !lastBulkPreview.length;
+        show(`Previsualización lista ✅ (${lastBulkPreview.length} páginas)`, 'ok');
+      } catch (e) {
+        show('Error: ' + (e.message || e), 'err');
+      } finally {
+        btnBulk.disabled = false;
+        btnBulk.style.opacity = '1';
+      }
+    });
+
+    btnSaveBulk.addEventListener('click', async () => {
+      if (!endpointBulkSave) return show('No se encontró endpoint de guardado masivo.', 'err');
+      if (!Array.isArray(lastBulkPreview) || !lastBulkPreview.length) return show('Primero genera la previsualización.', 'err');
+
+      btnSaveBulk.disabled = true;
+      btnSaveBulk.style.opacity = '0.7';
+      show('Guardando metas en bloque…', 'warn');
+
+      try {
+        await postJson(endpointBulkSave, {
+          pages: lastBulkPreview.map(row => ({
+            post_id: row.post_id,
+            seo_title: row.seo_title,
+            meta_description: row.meta_description,
+            focus_keyphrase: row.focus_keyphrase
+          }))
+        });
+        show('Guardado ✅', 'ok');
+      } catch (e) {
+        show('Error: ' + (e.message || e), 'err');
+      } finally {
+        btnSaveBulk.disabled = false;
+        btnSaveBulk.style.opacity = '1';
+      }
+    });
+
+    card.appendChild(title);
+    card.appendChild(kw);
+    card.appendChild(extra);
+    card.appendChild(btnSingle);
+    card.appendChild(btnSaveSingle);
+    card.appendChild(sep);
+    card.appendChild(bulkKeyword);
+    card.appendChild(bulkCtx);
+    card.appendChild(overwriteWrap);
+    card.appendChild(btnBulk);
+    card.appendChild(btnSaveBulk);
+    card.appendChild(msg);
+    wrap.appendChild(card);
+    document.body.appendChild(wrap);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', createUI);
+  else createUI();
+})();
