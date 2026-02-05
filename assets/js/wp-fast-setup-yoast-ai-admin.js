@@ -7,6 +7,8 @@
   const endpointBulkPreview = window.WPFastSetupYoastAi.endpoint_bulk_preview || window.WPFastSetupYoastAi.endpointBulkPreview;
   const endpointBulkSave = window.WPFastSetupYoastAi.endpoint_bulk_save || window.WPFastSetupYoastAi.endpointBulkSave;
   const endpointAutofill = window.WPFastSetupYoastAi.endpoint_autofill || window.WPFastSetupYoastAi.endpointAutofill;
+  const supportsBrowsing = !!window.WPFastSetupYoastAi.supports_browsing;
+  const modelId = window.WPFastSetupYoastAi.model_id || '';
 
   if (!endpointPreview) {
     console.error('[WP Fast Setup Yoast AI] endpoint_preview no definido');
@@ -34,11 +36,11 @@
     const [overwrite, setOverwrite] = useState(true);
     const [advancedEnabled, setAdvancedEnabled] = useState(false);
     const [competitors, setCompetitors] = useState('');
-    const [referenceTitle, setReferenceTitle] = useState('');
-    const [referenceDescription, setReferenceDescription] = useState('');
-    const [siteSlugs, setSiteSlugs] = useState('');
+    const [referenceTitles, setReferenceTitles] = useState('');
+    const [referenceDescriptions, setReferenceDescriptions] = useState('');
     const [valueProp, setValueProp] = useState('');
-    const [pageIntent, setPageIntent] = useState('');
+    const [pageIntent, setPageIntent] = useState('auto');
+    const [useBrowsing, setUseBrowsing] = useState(false);
 
     const postId = select('core/editor')?.getCurrentPostId?.();
 
@@ -61,12 +63,11 @@
             keyword: keyword || '',
             extra_context: extra || '',
             advanced_mode: !!advancedEnabled,
-            competitors: competitors || '',
-            reference_title: referenceTitle || '',
-            reference_description: referenceDescription || '',
-            site_slugs: siteSlugs || '',
-            value_prop: valueProp || '',
-            page_intent: pageIntent || ''
+            competitors_urls: competitors || '',
+            reference_titles: referenceTitles || '',
+            reference_descriptions: referenceDescriptions || '',
+            value_proposition: valueProp || '',
+            page_intent_default: pageIntent || 'auto'
           }),
         });
 
@@ -145,12 +146,11 @@
             global_context: bulkContext || '',
             overwrite: !!overwrite,
             advanced_mode: !!advancedEnabled,
-            competitors: competitors || '',
-            reference_title: referenceTitle || '',
-            reference_description: referenceDescription || '',
-            site_slugs: siteSlugs || '',
-            value_prop: valueProp || '',
-            page_intent: pageIntent || ''
+            competitors_urls: competitors || '',
+            reference_titles: referenceTitles || '',
+            reference_descriptions: referenceDescriptions || '',
+            value_proposition: valueProp || '',
+            page_intent_default: pageIntent || 'auto'
           }),
         });
 
@@ -213,34 +213,49 @@
 
     const buildAutofillNote = (suggestions) => {
       const lines = [];
-      const competitorsList = Array.isArray(suggestions?.competitors) ? suggestions.competitors : [];
-      const slugsList = Array.isArray(suggestions?.site_slugs) ? suggestions.site_slugs : [];
-      const intent = suggestions?.page_intent || {};
+      const competitorsList = Array.isArray(suggestions?.competitors_urls) ? suggestions.competitors_urls : [];
+      const titlesList = Array.isArray(suggestions?.reference_titles) ? suggestions.reference_titles : [];
+      const descriptionsList = Array.isArray(suggestions?.reference_descriptions) ? suggestions.reference_descriptions : [];
+      const intent = suggestions?.page_intent_default || '';
+      const valuePropNote = suggestions?.value_proposition || '';
 
       if (competitorsList.length) {
         lines.push('Competidores sugeridos:');
-        competitorsList.forEach(item => {
-          if (item?.url) {
-            lines.push(`- ${item.url}${item.reason ? ' — ' + item.reason : ''}`);
+        competitorsList.forEach(url => {
+          if (url) {
+            lines.push(`- ${url}`);
           }
         });
       }
 
-      if (intent?.value) {
-        lines.push(`Intención: ${intent.value}${intent.reason ? ' — ' + intent.reason : ''}`);
-      }
-
-      if (slugsList.length) {
-        lines.push('Slugs sugeridos:');
-        slugsList.forEach(item => {
-          if (item?.slug) {
-            lines.push(`- ${item.slug}${item.reason ? ' — ' + item.reason : ''}`);
+      if (titlesList.length) {
+        lines.push('Meta titles de referencia:');
+        titlesList.slice(0, 6).forEach(title => {
+          if (title) {
+            lines.push(`- ${title}`);
           }
         });
       }
 
-      if (suggestions?.note) {
-        lines.push(`Nota: ${suggestions.note}`);
+      if (descriptionsList.length) {
+        lines.push('Meta descriptions de referencia:');
+        descriptionsList.slice(0, 6).forEach(desc => {
+          if (desc) {
+            lines.push(`- ${desc}`);
+          }
+        });
+      }
+
+      if (valuePropNote) {
+        lines.push(`Propuesta de valor: ${valuePropNote}`);
+      }
+
+      if (intent) {
+        lines.push(`Intención por defecto: ${intent}`);
+      }
+
+      if (suggestions?.notes) {
+        lines.push(`Notas: ${suggestions.notes}`);
       }
 
       return lines.join('\n');
@@ -253,7 +268,7 @@
         return;
       }
 
-      const hasExisting = [competitors, siteSlugs, pageIntent].some(value => (value || '').trim() !== '');
+      const hasExisting = [competitors, referenceTitles, referenceDescriptions, valueProp, pageIntent].some(value => (value || '').trim() !== '');
       if (hasExisting) {
         const ok = window.confirm('Esto reemplazará los valores actuales de los campos avanzados. ¿Continuar?');
         if (!ok) return;
@@ -267,9 +282,10 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': nonce },
           body: JSON.stringify({
-            post_id: postId,
-            keyword: keyword || '',
-            extra_context: extra || ''
+            bulk_keyword: bulkKeyword || '',
+            global_context: bulkContext || '',
+            use_browsing: !!useBrowsing,
+            model_id: modelId || ''
           }),
         });
 
@@ -277,13 +293,15 @@
         if (!res.ok) throw new Error(data?.error || 'Error desconocido');
 
         const suggestions = data?.suggestions || {};
-        const competitorsList = Array.isArray(suggestions.competitors) ? suggestions.competitors : [];
-        const slugsList = Array.isArray(suggestions.site_slugs) ? suggestions.site_slugs : [];
-        const intent = suggestions.page_intent || {};
+        const competitorsList = Array.isArray(suggestions.competitors_urls) ? suggestions.competitors_urls : [];
+        const titlesList = Array.isArray(suggestions.reference_titles) ? suggestions.reference_titles : [];
+        const descriptionsList = Array.isArray(suggestions.reference_descriptions) ? suggestions.reference_descriptions : [];
 
-        setCompetitors(competitorsList.map(item => item.url).filter(Boolean).join('\n'));
-        setSiteSlugs(slugsList.map(item => item.slug).filter(Boolean).join('\n'));
-        setPageIntent(intent.value || '');
+        setCompetitors(competitorsList.filter(Boolean).join('\n'));
+        setReferenceTitles(titlesList.filter(Boolean).join('\n'));
+        setReferenceDescriptions(descriptionsList.filter(Boolean).join('\n'));
+        setValueProp(suggestions.value_proposition || '');
+        setPageIntent(suggestions.page_intent_default || 'auto');
 
         setAutofillNote(buildAutofillNote(suggestions) || 'Sugerencias listas. Revisa y edita.');
       } catch (e) {
@@ -319,30 +337,31 @@
         onChange: setCompetitors,
         help: 'Una URL por línea.'
       }) : null,
-      advancedEnabled ? wp.element.createElement(TextControl, {
-        label: 'Meta title de referencia',
-        value: referenceTitle,
-        onChange: setReferenceTitle,
+      advancedEnabled ? wp.element.createElement(TextareaControl, {
+        label: 'Meta titles de referencia (1 por línea)',
+        value: referenceTitles,
+        onChange: setReferenceTitles,
       }) : null,
       advancedEnabled ? wp.element.createElement(TextareaControl, {
-        label: 'Meta description de referencia',
-        value: referenceDescription,
-        onChange: setReferenceDescription,
-      }) : null,
-      advancedEnabled ? wp.element.createElement(TextareaControl, {
-        label: 'Estructura del sitio (slugs)',
-        value: siteSlugs,
-        onChange: setSiteSlugs,
+        label: 'Meta descriptions de referencia (1 por línea)',
+        value: referenceDescriptions,
+        onChange: setReferenceDescriptions,
       }) : null,
       advancedEnabled ? wp.element.createElement(TextareaControl, {
         label: 'Propuesta de valor diferencial',
         value: valueProp,
         onChange: setValueProp,
       }) : null,
-      advancedEnabled ? wp.element.createElement(TextareaControl, {
-        label: 'Objetivo / intención de la página',
+      advancedEnabled ? wp.element.createElement(TextControl, {
+        label: 'Objetivo / intención por defecto',
         value: pageIntent,
         onChange: setPageIntent,
+        help: 'Ej: auto, informativa, transaccional, navegacional, local.'
+      }) : null,
+      advancedEnabled && supportsBrowsing ? wp.element.createElement(CheckboxControl, {
+        label: 'Usar browsing del modelo (si está disponible)',
+        checked: useBrowsing,
+        onChange: setUseBrowsing,
       }) : null,
       advancedEnabled ? wp.element.createElement(
         Button,

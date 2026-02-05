@@ -1464,6 +1464,15 @@
         <?php
         $yoast_ai_api_key = get_option('wp_fast_setup_yoast_ai_api_key', '');
         $yoast_ai_model = get_option('wp_fast_setup_yoast_ai_model', 'gpt-4o-mini');
+        $yoast_ai_models = class_exists('WP_Fast_Setup_Yoast_AI') ? WP_Fast_Setup_Yoast_AI::get_available_models() : array();
+        $yoast_model_supports_browsing = class_exists('WP_Fast_Setup_Yoast_AI') ? WP_Fast_Setup_Yoast_AI::get_model_supports_browsing($yoast_ai_model) : false;
+        $known_model_ids = array();
+        foreach ($yoast_ai_models as $group_models) {
+            foreach ($group_models as $model) {
+                $known_model_ids[] = $model['id'] ?? '';
+            }
+        }
+        $is_custom_model = !in_array($yoast_ai_model, $known_model_ids, true);
         ?>
         <div class="wpf-card">
             <div class="wpf-card-header">
@@ -1487,10 +1496,38 @@
                 </div>
 
                 <div class="wpf-form-group">
-                    <label for="yoast_ai_model">Modelo</label>
-                    <input type="text" id="yoast_ai_model" name="yoast_ai_model"
-                        value="<?php echo esc_attr($yoast_ai_model ?: 'gpt-4o-mini'); ?>" style="max-width: 300px;">
-                    <small style="color: var(--wpfs-text-light);">Por defecto: gpt-4o-mini</small>
+                    <label for="yoast_ai_model_select">Modelo</label>
+                    <select id="yoast_ai_model_select" name="yoast_ai_model_select" style="max-width: 340px;">
+                        <optgroup label="Modelos rápidos">
+                            <?php foreach (($yoast_ai_models['fast'] ?? array()) as $model) : ?>
+                                <option value="<?php echo esc_attr($model['id']); ?>" data-browsing="<?php echo !empty($model['supports_browsing']) ? '1' : '0'; ?>" <?php selected($yoast_ai_model, $model['id']); ?>>
+                                    <?php echo esc_html($model['label']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </optgroup>
+                        <optgroup label="Modelos pro">
+                            <?php foreach (($yoast_ai_models['pro'] ?? array()) as $model) : ?>
+                                <option value="<?php echo esc_attr($model['id']); ?>" data-browsing="<?php echo !empty($model['supports_browsing']) ? '1' : '0'; ?>" <?php selected($yoast_ai_model, $model['id']); ?>>
+                                    <?php echo esc_html($model['label']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </optgroup>
+                        <optgroup label="Modelos con browsing">
+                            <?php foreach (($yoast_ai_models['browsing'] ?? array()) as $model) : ?>
+                                <option value="<?php echo esc_attr($model['id']); ?>" data-browsing="<?php echo !empty($model['supports_browsing']) ? '1' : '0'; ?>" <?php selected($yoast_ai_model, $model['id']); ?>>
+                                    <?php echo esc_html($model['label']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </optgroup>
+                        <option value="custom" <?php selected($is_custom_model); ?>>Custom model</option>
+                    </select>
+                    <small style="color: var(--wpfs-text-light);">El browsing lo hace el modelo si lo soporta.</small>
+                </div>
+
+                <div class="wpf-form-group" id="yoast-ai-model-custom-wrapper" style="display: <?php echo $is_custom_model ? 'block' : 'none'; ?>;">
+                    <label for="yoast_ai_model_custom">Modelo personalizado</label>
+                    <input type="text" id="yoast_ai_model_custom" name="yoast_ai_model_custom"
+                        value="<?php echo esc_attr($is_custom_model ? $yoast_ai_model : ''); ?>" style="max-width: 340px;">
                 </div>
 
                 <div class="wpf-button-group">
@@ -1502,6 +1539,17 @@
             <hr style="margin: 20px 0;">
 
             <div class="wpf-form-group">
+                <label for="yoast-ai-bulk-context">Contexto global</label>
+                <textarea id="yoast-ai-bulk-context" rows="4" style="max-width: 600px;" required></textarea>
+                <small style="color: var(--wpfs-text-light);">Obligatorio. Si pones nombre + ciudad, se intentará mencionarlo en páginas clave.</small>
+            </div>
+            <div class="wpf-form-group">
+                <label for="yoast-ai-bulk-keyword">Frase clave objetivo (base)</label>
+                <input id="yoast-ai-bulk-keyword" class="regular-text" type="text" placeholder="Ej: jardinería Mallorca" style="max-width: 600px;">
+                <small style="color: var(--wpfs-text-light);">Se adapta por página (ej: contacto/servicios/...).</small>
+            </div>
+
+            <div class="wpf-form-group">
                 <label>
                     <input type="checkbox" id="yoast-ai-advanced-toggle">
                     Activar modo avanzado (opcional)
@@ -1511,47 +1559,41 @@
 
             <div id="yoast-ai-advanced-fields" style="display:none;">
                 <div class="wpf-form-group">
-                    <label for="yoast-ai-competitors">URLs de competidores</label>
+                    <button type="button" class="wpf-btn wpf-btn-secondary" id="yoast-ai-advanced-autofill">✨ Autorrellenar con IA</button>
+                    <label style="display:block;margin-top:8px;opacity:<?php echo $yoast_model_supports_browsing ? '1' : '0.6'; ?>;">
+                        <input type="checkbox" id="yoast-ai-autofill-browsing" <?php echo $yoast_model_supports_browsing ? '' : 'disabled'; ?>>
+                        Usar browsing del modelo (si está disponible)
+                    </label>
+                    <span id="yoast-ai-advanced-autofill-status" class="wpf-footer-status"></span>
+                    <div id="yoast-ai-advanced-autofill-explain" style="margin-top:8px;color:var(--wpfs-text-light);font-size:13px;white-space:pre-wrap;"></div>
+                </div>
+
+                <div class="wpf-form-group">
+                    <label for="yoast-ai-competitors">URLs de competidores (1 por línea)</label>
                     <textarea id="yoast-ai-competitors" rows="3" placeholder="https://competidor1.com\nhttps://competidor2.com" style="max-width: 600px;"></textarea>
                 </div>
                 <div class="wpf-form-group">
-                    <label for="yoast-ai-reference-title">Meta title de referencia</label>
-                    <input id="yoast-ai-reference-title" type="text" style="max-width: 600px;" placeholder="Título de referencia" />
+                    <label for="yoast-ai-reference-titles">Meta titles de referencia (1 por línea)</label>
+                    <textarea id="yoast-ai-reference-titles" rows="3" style="max-width: 600px;"></textarea>
                 </div>
                 <div class="wpf-form-group">
-                    <label for="yoast-ai-reference-description">Meta description de referencia</label>
-                    <textarea id="yoast-ai-reference-description" rows="2" style="max-width: 600px;"></textarea>
-                </div>
-                <div class="wpf-form-group">
-                    <label for="yoast-ai-site-slugs">Estructura del sitio (slugs)</label>
-                    <textarea id="yoast-ai-site-slugs" rows="2" placeholder="inicio\nservicios\ncontacto" style="max-width: 600px;"></textarea>
+                    <label for="yoast-ai-reference-descriptions">Meta descriptions de referencia (1 por línea)</label>
+                    <textarea id="yoast-ai-reference-descriptions" rows="3" style="max-width: 600px;"></textarea>
                 </div>
                 <div class="wpf-form-group">
                     <label for="yoast-ai-value-prop">Propuesta de valor diferencial</label>
                     <textarea id="yoast-ai-value-prop" rows="2" style="max-width: 600px;"></textarea>
                 </div>
                 <div class="wpf-form-group">
-                    <label for="yoast-ai-page-intent">Objetivo / intención de la página</label>
-                    <textarea id="yoast-ai-page-intent" rows="2" style="max-width: 600px;"></textarea>
+                    <label for="yoast-ai-page-intent">Objetivo / intención por defecto</label>
+                    <select id="yoast-ai-page-intent" style="max-width: 320px;">
+                        <option value="auto">Auto</option>
+                        <option value="informativa">Informativa</option>
+                        <option value="transaccional">Transaccional</option>
+                        <option value="navegacional">Navegacional</option>
+                        <option value="local">Local</option>
+                    </select>
                 </div>
-
-                <div class="wpf-form-group">
-                    <button type="button" class="wpf-btn wpf-btn-secondary" id="yoast-ai-advanced-autofill">✨ Autorrellenar con IA</button>
-                    <span id="yoast-ai-advanced-autofill-status" class="wpf-footer-status"></span>
-                    <div id="yoast-ai-advanced-autofill-explain" style="margin-top:8px;color:var(--wpfs-text-light);font-size:13px;white-space:pre-wrap;"></div>
-                </div>
-
-            </div>
-
-            <div class="wpf-form-group">
-                <label for="yoast-ai-bulk-keyword">Frase clave objetivo (base)</label>
-                <input id="yoast-ai-bulk-keyword" class="regular-text" type="text" placeholder="Ej: jardinería Mallorca" style="max-width: 600px;">
-                <small style="color: var(--wpfs-text-light);">Se adapta por página (ej: contacto/servicios/...).</small>
-            </div>
-            <div class="wpf-form-group">
-                <label for="yoast-ai-bulk-context">Contexto global (opcional)</label>
-                <textarea id="yoast-ai-bulk-context" rows="4" style="max-width: 600px;"></textarea>
-                <small style="color: var(--wpfs-text-light);">Tip: si pones nombre + ciudad, se intentará mencionarlo en páginas clave.</small>
             </div>
             <div class="wpf-form-group">
                 <label>

@@ -7,6 +7,8 @@
   const endpointBulkPreview = window.WPFastSetupYoastAi.endpoint_bulk_preview || window.WPFastSetupYoastAi.endpointBulkPreview;
   const endpointBulkSave = window.WPFastSetupYoastAi.endpoint_bulk_save || window.WPFastSetupYoastAi.endpointBulkSave;
   const endpointAutofill = window.WPFastSetupYoastAi.endpoint_autofill || window.WPFastSetupYoastAi.endpointAutofill;
+  const supportsBrowsing = !!window.WPFastSetupYoastAi.supports_browsing;
+  const modelId = window.WPFastSetupYoastAi.model_id || '';
 
   if (!endpointPreview) {
     console.error('[WP Fast Setup Yoast AI] endpoint_preview no definido');
@@ -62,29 +64,34 @@
     competitors.rows = 3;
     competitors.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:8px;';
 
-    const referenceTitle = document.createElement('input');
-    referenceTitle.placeholder = 'Meta title de referencia';
-    referenceTitle.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;margin-bottom:8px;';
+    const referenceTitles = document.createElement('textarea');
+    referenceTitles.placeholder = 'Meta titles de referencia (1 por línea)';
+    referenceTitles.rows = 3;
+    referenceTitles.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:8px;';
 
-    const referenceDescription = document.createElement('textarea');
-    referenceDescription.placeholder = 'Meta description de referencia';
-    referenceDescription.rows = 2;
-    referenceDescription.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:8px;';
-
-    const siteSlugs = document.createElement('textarea');
-    siteSlugs.placeholder = 'Estructura del sitio (slugs)';
-    siteSlugs.rows = 2;
-    siteSlugs.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:8px;';
+    const referenceDescriptions = document.createElement('textarea');
+    referenceDescriptions.placeholder = 'Meta descriptions de referencia (1 por línea)';
+    referenceDescriptions.rows = 3;
+    referenceDescriptions.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:8px;';
 
     const valueProp = document.createElement('textarea');
     valueProp.placeholder = 'Propuesta de valor diferencial';
     valueProp.rows = 2;
     valueProp.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:8px;';
 
-    const pageIntent = document.createElement('textarea');
-    pageIntent.placeholder = 'Objetivo / intención de la página';
-    pageIntent.rows = 2;
-    pageIntent.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;resize:vertical;margin-bottom:8px;';
+    const pageIntent = document.createElement('input');
+    pageIntent.placeholder = 'Objetivo / intención por defecto (auto)';
+    pageIntent.style.cssText = 'width:100%;padding:8px 10px;border:1px solid rgba(0,0,0,.2);border-radius:10px;margin-bottom:8px;';
+
+    const browsingWrap = document.createElement('label');
+    browsingWrap.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:12px;';
+    const browsingInput = document.createElement('input');
+    browsingInput.type = 'checkbox';
+    browsingInput.disabled = !supportsBrowsing;
+    const browsingTxt = document.createElement('span');
+    browsingTxt.textContent = 'Usar browsing del modelo (si está disponible)';
+    browsingWrap.appendChild(browsingInput);
+    browsingWrap.appendChild(browsingTxt);
 
     const autofillBtn = document.createElement('button');
     autofillBtn.type = 'button';
@@ -96,11 +103,13 @@
 
 
     advancedFields.appendChild(competitors);
-    advancedFields.appendChild(referenceTitle);
-    advancedFields.appendChild(referenceDescription);
-    advancedFields.appendChild(siteSlugs);
+    advancedFields.appendChild(referenceTitles);
+    advancedFields.appendChild(referenceDescriptions);
     advancedFields.appendChild(valueProp);
     advancedFields.appendChild(pageIntent);
+    if (supportsBrowsing) {
+      advancedFields.appendChild(browsingWrap);
+    }
     advancedFields.appendChild(autofillBtn);
     advancedFields.appendChild(autofillNote);
 
@@ -179,45 +188,59 @@
     function getAdvancedPayload() {
       return {
         advanced_mode: !!advancedToggle.checked,
-        competitors: competitors.value || '',
-        reference_title: referenceTitle.value || '',
-        reference_description: referenceDescription.value || '',
-        site_slugs: siteSlugs.value || '',
-        value_prop: valueProp.value || '',
-        page_intent: pageIntent.value || ''
+        competitors_urls: competitors.value || '',
+        reference_titles: referenceTitles.value || '',
+        reference_descriptions: referenceDescriptions.value || '',
+        value_proposition: valueProp.value || '',
+        page_intent_default: pageIntent.value || 'auto'
       };
     }
 
     function buildAutofillNote(suggestions) {
       const lines = [];
-      const competitorsList = Array.isArray(suggestions?.competitors) ? suggestions.competitors : [];
-      const slugsList = Array.isArray(suggestions?.site_slugs) ? suggestions.site_slugs : [];
-      const intent = suggestions?.page_intent || {};
+      const competitorsList = Array.isArray(suggestions?.competitors_urls) ? suggestions.competitors_urls : [];
+      const titlesList = Array.isArray(suggestions?.reference_titles) ? suggestions.reference_titles : [];
+      const descriptionsList = Array.isArray(suggestions?.reference_descriptions) ? suggestions.reference_descriptions : [];
+      const intent = suggestions?.page_intent_default || '';
+      const valuePropNote = suggestions?.value_proposition || '';
 
       if (competitorsList.length) {
         lines.push('Competidores sugeridos:');
-        competitorsList.forEach(item => {
-          if (item?.url) {
-            lines.push(`- ${item.url}${item.reason ? ' — ' + item.reason : ''}`);
+        competitorsList.forEach(url => {
+          if (url) {
+            lines.push(`- ${url}`);
           }
         });
       }
 
-      if (intent?.value) {
-        lines.push(`Intención: ${intent.value}${intent.reason ? ' — ' + intent.reason : ''}`);
-      }
-
-      if (slugsList.length) {
-        lines.push('Slugs sugeridos:');
-        slugsList.forEach(item => {
-          if (item?.slug) {
-            lines.push(`- ${item.slug}${item.reason ? ' — ' + item.reason : ''}`);
+      if (titlesList.length) {
+        lines.push('Meta titles de referencia:');
+        titlesList.slice(0, 6).forEach(title => {
+          if (title) {
+            lines.push(`- ${title}`);
           }
         });
       }
 
-      if (suggestions?.note) {
-        lines.push(`Nota: ${suggestions.note}`);
+      if (descriptionsList.length) {
+        lines.push('Meta descriptions de referencia:');
+        descriptionsList.slice(0, 6).forEach(desc => {
+          if (desc) {
+            lines.push(`- ${desc}`);
+          }
+        });
+      }
+
+      if (valuePropNote) {
+        lines.push(`Propuesta de valor: ${valuePropNote}`);
+      }
+
+      if (intent) {
+        lines.push(`Intención por defecto: ${intent}`);
+      }
+
+      if (suggestions?.notes) {
+        lines.push(`Notas: ${suggestions.notes}`);
       }
 
       return lines.join('\n');
@@ -230,7 +253,7 @@
     autofillBtn.addEventListener('click', async () => {
       if (!endpointAutofill) return show('No se encontró endpoint de autorrellenado.', 'err');
 
-      const hasExisting = [competitors, siteSlugs, pageIntent].some(field => field && field.value && field.value.trim() !== '');
+      const hasExisting = [competitors, referenceTitles, referenceDescriptions, valueProp, pageIntent].some(field => field && field.value && field.value.trim() !== '');
       if (hasExisting) {
         const ok = window.confirm('Esto reemplazará los valores actuales de los campos avanzados. ¿Continuar?');
         if (!ok) return;
@@ -241,21 +264,23 @@
       autofillNote.textContent = 'Autorrellenando con IA…';
 
       try {
-        const postId = getPostId();
         const data = await postJson(endpointAutofill, {
-          post_id: postId,
-          keyword: kw.value || '',
-          extra_context: extra.value || ''
+          bulk_keyword: bulkKeyword.value || '',
+          global_context: bulkCtx.value || '',
+          use_browsing: !!(supportsBrowsing && browsingInput && browsingInput.checked),
+          model_id: modelId || ''
         });
 
         const suggestions = data?.suggestions || {};
-        const competitorsList = Array.isArray(suggestions.competitors) ? suggestions.competitors : [];
-        const slugsList = Array.isArray(suggestions.site_slugs) ? suggestions.site_slugs : [];
-        const intent = suggestions.page_intent || {};
+        const competitorsList = Array.isArray(suggestions.competitors_urls) ? suggestions.competitors_urls : [];
+        const titlesList = Array.isArray(suggestions.reference_titles) ? suggestions.reference_titles : [];
+        const descriptionsList = Array.isArray(suggestions.reference_descriptions) ? suggestions.reference_descriptions : [];
 
-        competitors.value = competitorsList.map(item => item.url).filter(Boolean).join('\n');
-        siteSlugs.value = slugsList.map(item => item.slug).filter(Boolean).join('\n');
-        pageIntent.value = intent.value || '';
+        competitors.value = competitorsList.filter(Boolean).join('\n');
+        referenceTitles.value = titlesList.filter(Boolean).join('\n');
+        referenceDescriptions.value = descriptionsList.filter(Boolean).join('\n');
+        valueProp.value = suggestions.value_proposition || '';
+        pageIntent.value = suggestions.page_intent_default || 'auto';
 
         autofillNote.textContent = buildAutofillNote(suggestions) || 'Sugerencias listas. Revisa y edita.';
       } catch (e) {

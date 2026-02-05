@@ -1547,14 +1547,17 @@ const initWPFastSetup = () => {
     const yoastAdvancedToggle = document.getElementById('yoast-ai-advanced-toggle');
     const yoastAdvancedFields = document.getElementById('yoast-ai-advanced-fields');
     const yoastCompetitors = document.getElementById('yoast-ai-competitors');
-    const yoastReferenceTitle = document.getElementById('yoast-ai-reference-title');
-    const yoastReferenceDescription = document.getElementById('yoast-ai-reference-description');
-    const yoastSiteSlugs = document.getElementById('yoast-ai-site-slugs');
+    const yoastReferenceTitles = document.getElementById('yoast-ai-reference-titles');
+    const yoastReferenceDescriptions = document.getElementById('yoast-ai-reference-descriptions');
     const yoastValueProp = document.getElementById('yoast-ai-value-prop');
     const yoastPageIntent = document.getElementById('yoast-ai-page-intent');
     const yoastAutofillBtn = document.getElementById('yoast-ai-advanced-autofill');
     const yoastAutofillStatus = document.getElementById('yoast-ai-advanced-autofill-status');
     const yoastAutofillExplain = document.getElementById('yoast-ai-advanced-autofill-explain');
+    const yoastAutofillBrowsing = document.getElementById('yoast-ai-autofill-browsing');
+    const yoastModelSelect = document.getElementById('yoast_ai_model_select');
+    const yoastModelCustomWrapper = document.getElementById('yoast-ai-model-custom-wrapper');
+    const yoastModelCustomInput = document.getElementById('yoast_ai_model_custom');
 
     const yoastAiConfig = (window.wpFastSetupAjax && window.wpFastSetupAjax.yoastAi) ? window.wpFastSetupAjax.yoastAi : {};
     const yoastRestNonce = yoastAiConfig.restNonce || '';
@@ -1573,51 +1576,91 @@ const initWPFastSetup = () => {
         const enabled = !!(yoastAdvancedToggle && yoastAdvancedToggle.checked);
         return {
             advanced_mode: enabled,
-            competitors: yoastCompetitors && yoastCompetitors.value ? yoastCompetitors.value : '',
-            reference_title: yoastReferenceTitle && yoastReferenceTitle.value ? yoastReferenceTitle.value : '',
-            reference_description: yoastReferenceDescription && yoastReferenceDescription.value ? yoastReferenceDescription.value : '',
-            site_slugs: yoastSiteSlugs && yoastSiteSlugs.value ? yoastSiteSlugs.value : '',
-            value_prop: yoastValueProp && yoastValueProp.value ? yoastValueProp.value : '',
-            page_intent: yoastPageIntent && yoastPageIntent.value ? yoastPageIntent.value : ''
+            competitors_urls: yoastCompetitors && yoastCompetitors.value ? yoastCompetitors.value : '',
+            reference_titles: yoastReferenceTitles && yoastReferenceTitles.value ? yoastReferenceTitles.value : '',
+            reference_descriptions: yoastReferenceDescriptions && yoastReferenceDescriptions.value ? yoastReferenceDescriptions.value : '',
+            value_proposition: yoastValueProp && yoastValueProp.value ? yoastValueProp.value : '',
+            page_intent_default: yoastPageIntent && yoastPageIntent.value ? yoastPageIntent.value : 'auto'
         };
+    }
+
+    function updateModelBrowsingAvailability() {
+        if (!yoastModelSelect || !yoastAutofillBrowsing) return;
+        const selectedOption = yoastModelSelect.options[yoastModelSelect.selectedIndex];
+        const supportsBrowsing = selectedOption && selectedOption.dataset && selectedOption.dataset.browsing === '1';
+        yoastAutofillBrowsing.disabled = !supportsBrowsing;
+        if (!supportsBrowsing) {
+            yoastAutofillBrowsing.checked = false;
+        }
+        yoastAutofillBrowsing.closest('label').style.opacity = supportsBrowsing ? '1' : '0.6';
+    }
+
+    if (yoastModelSelect) {
+        yoastModelSelect.addEventListener('change', function() {
+            const custom = yoastModelSelect.value === 'custom';
+            if (yoastModelCustomWrapper) {
+                yoastModelCustomWrapper.style.display = custom ? 'block' : 'none';
+            }
+            updateModelBrowsingAvailability();
+        });
+        updateModelBrowsingAvailability();
+    }
+
+    function getSelectedModelId() {
+        if (!yoastModelSelect) return '';
+        if (yoastModelSelect.value === 'custom') {
+            return yoastModelCustomInput && yoastModelCustomInput.value ? yoastModelCustomInput.value.trim() : '';
+        }
+        return yoastModelSelect.value;
     }
 
     function renderYoastAutofillExplain(suggestions) {
         if (!yoastAutofillExplain) return;
         const lines = [];
 
-        const competitors = Array.isArray(suggestions?.competitors) ? suggestions.competitors : [];
-        const slugs = Array.isArray(suggestions?.site_slugs) ? suggestions.site_slugs : [];
-        const intent = suggestions?.page_intent || {};
+        const competitors = Array.isArray(suggestions?.competitors_urls) ? suggestions.competitors_urls : [];
+        const referenceTitles = Array.isArray(suggestions?.reference_titles) ? suggestions.reference_titles : [];
+        const referenceDescriptions = Array.isArray(suggestions?.reference_descriptions) ? suggestions.reference_descriptions : [];
+        const valueProp = suggestions?.value_proposition || '';
+        const intent = suggestions?.page_intent_default || '';
 
         if (competitors.length) {
             lines.push('Competidores sugeridos:');
-            competitors.forEach(item => {
-                const url = item.url || '';
-                const reason = item.reason || '';
+            competitors.forEach(url => {
                 if (url) {
-                    lines.push(`- ${url}${reason ? ' — ' + reason : ''}`);
+                    lines.push(`- ${url}`);
                 }
             });
         }
 
-        if (intent.value) {
-            lines.push(`Intención: ${intent.value}${intent.reason ? ' — ' + intent.reason : ''}`);
-        }
-
-        if (slugs.length) {
-            lines.push('Slugs sugeridos:');
-            slugs.forEach(item => {
-                const slug = item.slug || '';
-                const reason = item.reason || '';
-                if (slug) {
-                    lines.push(`- ${slug}${reason ? ' — ' + reason : ''}`);
+        if (referenceTitles.length) {
+            lines.push('Meta titles de referencia:');
+            referenceTitles.slice(0, 6).forEach(title => {
+                if (title) {
+                    lines.push(`- ${title}`);
                 }
             });
         }
 
-        if (suggestions?.note) {
-            lines.push(`Nota: ${suggestions.note}`);
+        if (referenceDescriptions.length) {
+            lines.push('Meta descriptions de referencia:');
+            referenceDescriptions.slice(0, 6).forEach(desc => {
+                if (desc) {
+                    lines.push(`- ${desc}`);
+                }
+            });
+        }
+
+        if (valueProp) {
+            lines.push(`Propuesta de valor: ${valueProp}`);
+        }
+
+        if (intent) {
+            lines.push(`Intención por defecto: ${intent}`);
+        }
+
+        if (suggestions?.notes) {
+            lines.push(`Notas: ${suggestions.notes}`);
         }
 
         yoastAutofillExplain.textContent = lines.join('\n');
@@ -1637,7 +1680,12 @@ const initWPFastSetup = () => {
                 return;
             }
 
-            const hasExisting = [yoastCompetitors, yoastSiteSlugs, yoastPageIntent].some(field => field && field.value && field.value.trim() !== '');
+            if (!yoastBulkContext || !yoastBulkContext.value.trim()) {
+                alert('El contexto global es obligatorio para autorrellenar.');
+                return;
+            }
+
+            const hasExisting = [yoastCompetitors, yoastReferenceTitles, yoastReferenceDescriptions, yoastValueProp, yoastPageIntent].some(field => field && field.value && field.value.trim() !== '');
             if (hasExisting) {
                 const ok = window.confirm('Esto reemplazará los valores actuales de los campos avanzados. ¿Continuar?');
                 if (!ok) return;
@@ -1660,7 +1708,9 @@ const initWPFastSetup = () => {
                 },
                 body: JSON.stringify({
                     bulk_keyword: yoastBulkKeyword && yoastBulkKeyword.value ? yoastBulkKeyword.value : '',
-                    global_context: yoastBulkContext && yoastBulkContext.value ? yoastBulkContext.value : ''
+                    global_context: yoastBulkContext && yoastBulkContext.value ? yoastBulkContext.value : '',
+                    use_browsing: !!(yoastAutofillBrowsing && yoastAutofillBrowsing.checked),
+                    model_id: getSelectedModelId()
                 })
             })
             .then(response => response.json().then(data => ({ ok: response.ok, data })))
@@ -1670,18 +1720,24 @@ const initWPFastSetup = () => {
                 }
 
                 const suggestions = data && data.suggestions ? data.suggestions : {};
-                const competitors = Array.isArray(suggestions.competitors) ? suggestions.competitors : [];
-                const slugs = Array.isArray(suggestions.site_slugs) ? suggestions.site_slugs : [];
-                const intent = suggestions.page_intent || {};
+                const competitors = Array.isArray(suggestions.competitors_urls) ? suggestions.competitors_urls : [];
+                const referenceTitles = Array.isArray(suggestions.reference_titles) ? suggestions.reference_titles : [];
+                const referenceDescriptions = Array.isArray(suggestions.reference_descriptions) ? suggestions.reference_descriptions : [];
 
                 if (yoastCompetitors) {
-                    yoastCompetitors.value = competitors.map(item => item.url).filter(Boolean).join('\n');
+                    yoastCompetitors.value = competitors.filter(Boolean).join('\n');
                 }
-                if (yoastSiteSlugs) {
-                    yoastSiteSlugs.value = slugs.map(item => item.slug).filter(Boolean).join('\n');
+                if (yoastReferenceTitles) {
+                    yoastReferenceTitles.value = referenceTitles.filter(Boolean).join('\n');
+                }
+                if (yoastReferenceDescriptions) {
+                    yoastReferenceDescriptions.value = referenceDescriptions.filter(Boolean).join('\n');
+                }
+                if (yoastValueProp) {
+                    yoastValueProp.value = suggestions.value_proposition || '';
                 }
                 if (yoastPageIntent) {
-                    yoastPageIntent.value = intent.value || '';
+                    yoastPageIntent.value = suggestions.page_intent_default || 'auto';
                 }
 
                 renderYoastAutofillExplain(suggestions);
@@ -1803,6 +1859,11 @@ const initWPFastSetup = () => {
 
             if (!yoastBulkPreviewEndpoint || !yoastRestNonce) {
                 alert('No se encontró la configuración del endpoint de Yoast AI.');
+                return;
+            }
+
+            if (!yoastBulkContext || !yoastBulkContext.value.trim()) {
+                alert('El contexto global es obligatorio.');
                 return;
             }
 
