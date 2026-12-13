@@ -504,7 +504,7 @@ REGLAS:
 - Competidores: devuelve 3–7 URLs plausibles. Si no hay suficiente contexto, devuelve array vacío.
 - Meta titles/descriptions de referencia: 5–15 ejemplos cada uno.
 - Propuesta de valor: 1–2 frases claras, sin claims no verificables.
-- Intención por defecto: usa un enum simple o "auto".
+- Intención por defecto: usa un enum simple o \"auto\".
 - Explica brevemente cada sugerencia en notes.
 
 PÁGINAS (JSON):
